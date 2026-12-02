@@ -363,6 +363,19 @@ if(PQC_ENABLE_CT_TESTING)
     target_include_directories(test_ct PRIVATE ${PQC_INCLUDE_DIRS})
 endif()
 
+# Statistical timing test (dudect-style Welch t-test; tests/ct/test_dudect.c).
+# Not a ctest test: it runs for minutes and its result depends on the
+# machine. The weekly "timing" workflow builds and runs it.
+option(PQC_BUILD_DUDECT "Build the dudect-style timing test" OFF)
+if(PQC_BUILD_DUDECT)
+    add_executable(test_dudect ct/test_dudect.c)
+    target_link_libraries(test_dudect PRIVATE pqc_static)
+    target_include_directories(test_dudect PRIVATE ${PQC_INCLUDE_DIRS})
+    if(UNIX)
+        target_link_libraries(test_dudect PRIVATE m)
+    endif()
+endif()
+
 # libFuzzer targets; see tests/fuzz/*.c for the input layouts. Each is also
 # registered as a short smoke test (a fixed number of runs from an empty
 # corpus) so that a fuzzer build that crashes immediately fails ctest.

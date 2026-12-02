@@ -1,0 +1,65 @@
+name: Timing (dudect)
+
+# Statistical timing test, tests/ct/test_dudect.c: for decapsulation and
+# signing of ML-KEM, ML-DSA, SLH-DSA, HQC and the hybrids, it times two
+# classes of input (fixed against random) and reports Welch's t-statistic.
+# The result depends on the machine and on what else runs on it, so this
+# job reports and never fails the build; read the t-values in the job
+# summary. |t| < 4.5 is no evidence of a timing difference; above 10 is.
+# See tests/ct/README.md.
+on:
+  schedule:
+    - cron: '30 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'Seconds per test'
+        required: false
+        default: '45'
+
+permissions:
+  contents: read
+
+jobs:
+  dudect:
+    name: dudect (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86-64, runner: ubuntu-latest }
+          - { arch: arm64,  runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Build
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O2" \
+            -DPQC_BUILD_DUDECT=ON \
+            -DPQC_BUILD_SHARED=OFF \
+            -DPQC_BUILD_BENCHMARKS=OFF \
+            -DPQC_BUILD_CLI=OFF
+          cmake --build build --target test_dudect
+      - name: Run
+        env:
+          SECONDS_PER_TEST: ${{ github.event.inputs.seconds || '45' }}
+        run: |
+          build/tests/test_dudect --seconds "$SECONDS_PER_TEST" --report dudect.md
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f dudect.md ]; then
+            { echo "### dudect, ${{ matrix.arch }}"; echo; cat dudect.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dudect-${{ matrix.arch }}
+          path: dudect.md
