@@ -204,6 +204,24 @@ if(PQC_ENABLE_SIG_MLDSA)
     set_tests_properties(test_kat_mldsa PROPERTIES
         TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
 endif()
+# The internal ML-KEM / ML-DSA entry points (seed-based key generation,
+# Encaps_internal, Sign_internal, external mu) against NIST's ACVP vectors,
+# including the ACVP "internal interface" groups (tests/kat/test_kat_internal_api.c).
+if(PQC_ENABLE_KEM_MLKEM OR PQC_ENABLE_SIG_MLDSA)
+    add_executable(test_kat_internal_api kat/test_kat_internal_api.c)
+    target_link_libraries(test_kat_internal_api PRIVATE pqc_static)
+    target_include_directories(test_kat_internal_api PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_internal_api
+             COMMAND test_kat_internal_api
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mlkem_acvp.txt
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mldsa_acvp.txt
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mldsa_acvp_internal.txt)
+    # Under a second optimised, about four minutes under MSan with origins.
+    set_tests_properties(test_kat_internal_api PROPERTIES
+        TIMEOUT 1200 LABELS kat SKIP_RETURN_CODE 77)
+endif()
 if(PQC_ENABLE_SIG_SLHDSA)
     # One signing vector per parameter set here: all 168 take minutes even
     # optimised. The CI known-answer job runs the full set (ci.yml).

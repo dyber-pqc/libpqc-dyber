@@ -4,28 +4,36 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  *
  * ML-DSA (FIPS 204) - Module-Lattice-Based Digital Signature Algorithm.
- * Key generation, signing, and verification.
  *
- * Adapted from the reference pq-crystals/dilithium implementation
- * (Public Domain / CC0).
+ * Key generation, signing and verification are mldsa-native v2.1.0
+ * (mldsa-native/, unmodified; see README.md), whose C code is proved
+ * memory- and type-safe with CBMC. This file maps the library's
+ * interface onto it:
+ *
+ *   pqc_mldsa_keygen           ML-DSA.KeyGen (Algorithm 1)
+ *   pqc_mldsa_keygen_internal  ML-DSA.KeyGen_internal(xi) (Algorithm 6)
+ *   pqc_mldsa_sign             ML-DSA.Sign (Algorithm 2), hedged, with a
+ *                              context string
+ *   pqc_mldsa_verify           ML-DSA.Verify (Algorithm 3)
+ *   pqc_mldsa_sign_internal    ML-DSA.Sign_internal(sk, M', rnd)
+ *                              (Algorithm 7), M' = prefix || message
+ *   pqc_mldsa_verify_internal  ML-DSA.Verify_internal (Algorithm 8)
+ *   pqc_mldsa_sign_mu          Sign_internal with mu supplied by the caller
+ *   pqc_mldsa_verify_mu        Verify_internal with mu supplied by the caller
+ *
+ * Until 0.4.0 this was an adaptation of the pq-crystals Dilithium
+ * reference code. The outputs are the same: both reproduce the NIST ACVP
+ * vectors.
  */
 
-#include <string.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #include "pqc/common.h"
-#include "pqc/rand.h"
 #include "core/sig/sig_internal.h"
 #include "core/sig/mldsa/mldsa.h"
 #include "core/sig/mldsa/mldsa_params.h"
-#include "core/sig/mldsa/poly.h"
-#include "core/sig/mldsa/polyvec.h"
-#include "core/sig/mldsa/ntt.h"
-#include "core/sig/mldsa/packing.h"
-#include "core/sig/mldsa/expand.h"
-#include "core/sig/mldsa/rounding.h"
-#include "core/sig/mldsa/hint.h"
-#include "core/common/hash/sha3.h"
-#include "core/common/ct_check.h"
+#include "core/sig/mldsa/mldsa_native_api.h"
 
 /* ================================================================= */
 /*  Parameter set definitions                                          */
@@ -88,279 +96,176 @@ const pqc_mldsa_params_t PQC_MLDSA_87 = {
     .sig_bytes      = PQC_MLDSA87_SIGBYTES,
 };
 
+/* The sizes the library advertises must be the ones mldsa-native uses. */
+#if PQC_MLDSA44_PUBLICKEYBYTES != MLDSA44_PUBLICKEYBYTES ||   \
+    PQC_MLDSA44_SECRETKEYBYTES != MLDSA44_SECRETKEYBYTES ||   \
+    PQC_MLDSA44_SIGBYTES != MLDSA44_BYTES ||                  \
+    PQC_MLDSA65_PUBLICKEYBYTES != MLDSA65_PUBLICKEYBYTES ||   \
+    PQC_MLDSA65_SECRETKEYBYTES != MLDSA65_SECRETKEYBYTES ||   \
+    PQC_MLDSA65_SIGBYTES != MLDSA65_BYTES ||                  \
+    PQC_MLDSA87_PUBLICKEYBYTES != MLDSA87_PUBLICKEYBYTES ||   \
+    PQC_MLDSA87_SECRETKEYBYTES != MLDSA87_SECRETKEYBYTES ||   \
+    PQC_MLDSA87_SIGBYTES != MLDSA87_BYTES ||                  \
+    PQC_MLDSA_SEEDBYTES != MLDSA_SEEDBYTES ||                 \
+    PQC_MLDSA_CRHBYTES != MLDSA_CRHBYTES ||                   \
+    PQC_MLDSA_TRBYTES != MLDSA_TRBYTES ||                     \
+    PQC_MLDSA_RNDBYTES != MLDSA_RNDBYTES
+#error "ML-DSA sizes differ between mldsa_params.h / mldsa.h and mldsa-native"
+#endif
+
 /* ================================================================= */
-/*  Message representative (FIPS 204 Algorithms 2, 3, 7 and 8)        */
+/*  Dispatch to the mldsa-native build for the parameter set           */
 /* ================================================================= */
 
-/*
- * mu = H(tr || M', 64), where M' = 0x00 || IntegerToBytes(|ctx|, 1) || ctx || M
- * is the pure ML-DSA message formatting of FIPS 204 section 5.2.
- *
- * Until 0.3.0 this library computed mu = H(tr || M), i.e. it ran
- * ML-DSA.Sign_internal on the raw message. That is a different function from
- * ML-DSA.Sign: its signatures do not verify under any conformant
- * implementation, and it gave callers no way to bind a context string. The
- * leading 0x00 is the domain separator between pure ML-DSA and HashML-DSA
- * (which uses 0x01); HashML-DSA is not implemented here.
- */
-static void mldsa_compute_mu(uint8_t mu[PQC_MLDSA_CRHBYTES],
-                             const uint8_t tr[PQC_MLDSA_TRBYTES],
-                             const uint8_t *ctx, size_t ctxlen,
-                             const uint8_t *msg, size_t msglen)
+/* The parameter set is identified by the dimensions of A, so a copy of
+ * one of the PQC_MLDSA_* structures selects the same code. */
+static int mldsa_level(const pqc_mldsa_params_t *params)
 {
-    pqc_shake256_ctx state;
-    uint8_t prefix[2];
+    if (params->k == PQC_MLDSA44_K && params->l == PQC_MLDSA44_L) return 44;
+    if (params->k == PQC_MLDSA65_K && params->l == PQC_MLDSA65_L) return 65;
+    if (params->k == PQC_MLDSA87_K && params->l == PQC_MLDSA87_L) return 87;
+    return 0;
+}
 
-    prefix[0] = 0x00;
-    prefix[1] = (uint8_t)ctxlen;   /* callers have checked ctxlen <= 255 */
+/* rc = pqc_mldsa_native<level>_<fn>(args...), or return
+ * PQC_ERROR_INVALID_ARGUMENT from the caller for an unknown parameter set. */
+#define MLDSA_CALL(params, rc, fn, ...)                                    \
+    switch (mldsa_level(params)) {                                         \
+    case 44: (rc) = pqc_mldsa_native44_##fn(__VA_ARGS__); break;           \
+    case 65: (rc) = pqc_mldsa_native65_##fn(__VA_ARGS__); break;           \
+    case 87: (rc) = pqc_mldsa_native87_##fn(__VA_ARGS__); break;           \
+    default: return PQC_ERROR_INVALID_ARGUMENT;                            \
+    }
 
-    pqc_shake256_init(&state);
-    pqc_shake256_absorb(&state, tr, PQC_MLDSA_TRBYTES);
-    pqc_shake256_absorb(&state, prefix, sizeof prefix);
-    if (ctxlen)
-        pqc_shake256_absorb(&state, ctx, ctxlen);
-    pqc_shake256_absorb(&state, msg, msglen);
-    pqc_shake256_finalize(&state);
-    pqc_shake256_squeeze(&state, mu, PQC_MLDSA_CRHBYTES);
+static pqc_status_t mldsa_status(int rc)
+{
+    switch (rc) {
+    case 0:                     return PQC_OK;
+    case MLD_ERR_RNG_FAIL:      return PQC_ERROR_RNG_FAILED;
+    case MLD_ERR_INVALID_ARG:   return PQC_ERROR_INVALID_ARGUMENT;
+    case MLD_ERR_OUT_OF_MEMORY: return PQC_ERROR_ALLOC;
+    /* MLD_ERR_SIGN_ATTEMPTS_EXHAUSTED: every one of the thousands of
+     * rejection-sampling attempts mldsa-native allows was rejected, which
+     * FIPS 204 Appendix C puts far below any practical probability. */
+    default:                    return PQC_ERROR_INTERNAL;
+    }
 }
 
 /* ================================================================= */
-/*  ML-DSA.KeyGen                                                      */
-/*  Reference: crypto_sign_keypair in pq-crystals/dilithium            */
+/*  Key generation                                                     */
 /* ================================================================= */
 
+/*
+ * ML-DSA.KeyGen: mldsa-native draws xi (32 bytes) from the library RNG and
+ * runs KeyGen_internal(xi).
+ */
 pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
                                uint8_t *pk, uint8_t *sk)
 {
-    uint8_t seedbuf[2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_CRHBYTES];
-    uint8_t tr[PQC_MLDSA_TRBYTES];
-    const uint8_t *rho, *rhoprime, *key;
-    pqc_mldsa_polyvecl mat[PQC_MLDSA_K_MAX];
-    pqc_mldsa_polyvecl s1, s1hat;
-    pqc_mldsa_polyveck s2, t1, t0;
-    pqc_status_t status;
+    int rc;
 
     if (!params || !pk || !sk)
         return PQC_ERROR_INVALID_ARGUMENT;
 
-    /* Get randomness for rho, rhoprime and key */
-    status = pqc_randombytes(seedbuf, PQC_MLDSA_SEEDBYTES);
-    if (status != PQC_OK)
-        return PQC_ERROR_RNG_FAILED;
-
-    seedbuf[PQC_MLDSA_SEEDBYTES + 0] = (uint8_t)params->k;
-    seedbuf[PQC_MLDSA_SEEDBYTES + 1] = (uint8_t)params->l;
-    pqc_shake256(seedbuf,
-                 2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_CRHBYTES,
-                 seedbuf, PQC_MLDSA_SEEDBYTES + 2);
-    rho = seedbuf;
-    rhoprime = rho + PQC_MLDSA_SEEDBYTES;
-    key = rhoprime + PQC_MLDSA_CRHBYTES;
-
-    /* Expand matrix A from rho */
-    pqc_mldsa_polyvec_matrix_expand(mat, rho, params->k, params->l);
-
-    /* Sample short vectors s1 and s2 */
-    pqc_mldsa_expand_s(&s1, rhoprime, params->eta, params->l, 0);
-    pqc_mldsa_expand_s((pqc_mldsa_polyvecl *)&s2, rhoprime,
-                        params->eta, params->k, (uint16_t)params->l);
-
-    /* Matrix-vector multiplication: t = A * NTT(s1) */
-    s1hat = s1;
-    pqc_mldsa_polyvecl_ntt(&s1hat, params->l);
-    pqc_mldsa_polyvec_matrix_pointwise(&t1, mat, &s1hat,
-                                        params->k, params->l);
-    pqc_mldsa_polyveck_reduce(&t1, params->k);
-    pqc_mldsa_polyveck_invntt(&t1, params->k);
-
-    /* Add error vector s2 */
-    pqc_mldsa_polyveck_add(&t1, &t1, &s2, params->k);
-
-    /* Extract t1 and write public key */
-    pqc_mldsa_polyveck_caddq(&t1, params->k);
-    pqc_mldsa_polyveck_power2round(&t1, &t0, &t1, params->k);
-    pqc_mldsa_pack_pk(pk, rho, &t1, params->k);
-
-    /* Compute tr = H(pk) and write secret key */
-    pqc_shake256(tr, PQC_MLDSA_TRBYTES, pk, params->pk_bytes);
-    pqc_mldsa_pack_sk(sk, rho, tr, key, &t0, &s1, &s2, params);
-
-    /* Zeroize sensitive intermediates */
-    pqc_memzero(seedbuf, sizeof(seedbuf));
-    pqc_memzero(&s1, sizeof(s1));
-    pqc_memzero(&s1hat, sizeof(s1hat));
-    pqc_memzero(&s2, sizeof(s2));
-    pqc_memzero(&t0, sizeof(t0));
-
-    return PQC_OK;
+    MLDSA_CALL(params, rc, keypair, pk, sk);
+    return mldsa_status(rc);
 }
 
-/* ================================================================= */
-/*  ML-DSA.Sign                                                        */
-/*  Reference: crypto_sign_signature_internal in pq-crystals/dilithium */
-/*
- * The outcome of each rejection test in the signing loop is public: the
- * number of iterations is visible to anyone timing the signer, and the
- * candidates that are rejected are never released. Declassifying the
- * yes/no result -- and only that -- lets the loop branch on it while
- * memcheck keeps checking that the tests themselves (chknorm, make_hint)
- * do not branch on the secret values they inspect.
- */
-static int mldsa_reject(int r)
+pqc_status_t pqc_mldsa_keygen_internal(const pqc_mldsa_params_t *params,
+                                        uint8_t *pk, uint8_t *sk,
+                                        const uint8_t seed[PQC_MLDSA_SEEDBYTES])
 {
-    PQC_CT_DECLASSIFY(&r, sizeof r);
-    return r;
+    int rc;
+
+    if (!params || !pk || !sk || !seed)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    MLDSA_CALL(params, rc, keypair_internal, pk, sk, seed);
+    return mldsa_status(rc);
 }
 
 /* ================================================================= */
+/*  Signing                                                            */
+/* ================================================================= */
 
+/*
+ * ML-DSA.Sign, hedged: mldsa-native formats M' = 0x00 || |ctx| || ctx || M
+ * (the pure ML-DSA domain separation of FIPS 204 section 5.2), draws rnd
+ * (32 bytes) from the library RNG and runs Sign_internal. A caller that
+ * makes the RNG return zeros gets the deterministic variant.
+ *
+ * Until 0.3.0 this library computed mu = H(tr || M), i.e. it ran
+ * ML-DSA.Sign_internal on the raw message. That is a different function
+ * from ML-DSA.Sign: its signatures do not verify under any conformant
+ * implementation, and it gave callers no way to bind a context string.
+ */
 pqc_status_t pqc_mldsa_sign(const pqc_mldsa_params_t *params,
                              uint8_t *sig, size_t *siglen,
                              const uint8_t *msg, size_t msglen,
                              const uint8_t *ctx, size_t ctxlen,
                              const uint8_t *sk)
 {
-    unsigned int n;
-    uint8_t seedbuf[2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_TRBYTES +
-                     2 * PQC_MLDSA_CRHBYTES];
-    uint8_t *rho, *tr, *key, *mu, *rhoprime;
-    uint8_t rnd[PQC_MLDSA_SEEDBYTES];
-    uint16_t nonce = 0;
-    pqc_mldsa_polyvecl mat[PQC_MLDSA_K_MAX], s1, y, z;
-    pqc_mldsa_polyveck t0, s2, w1, w0, h;
-    pqc_mldsa_poly cp;
-    pqc_shake256_ctx state;
+    int rc;
 
     if (!params || !sig || !siglen || !msg || !sk)
         return PQC_ERROR_INVALID_ARGUMENT;
     if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
         return PQC_ERROR_INVALID_ARGUMENT;
 
-    rho = seedbuf;
-    tr = rho + PQC_MLDSA_SEEDBYTES;
-    key = tr + PQC_MLDSA_TRBYTES;
-    mu = key + PQC_MLDSA_SEEDBYTES;
-    rhoprime = mu + PQC_MLDSA_CRHBYTES;
-
-    pqc_mldsa_unpack_sk(rho, tr, key, &t0, &s1, &s2, sk, params);
-
-    /* mu = H(tr || M', 64), M' = 0x00 || |ctx| || ctx || M */
-    mldsa_compute_mu(mu, tr, ctx, ctxlen, msg, msglen);
-
-    /* Compute rhoprime = CRH(key, rnd, mu)
-     * Use hedged signing: rnd is random.  On RNG failure rnd would be
-     * stack residue, silently degrading the hedge -- fail instead. */
-    if (pqc_randombytes(rnd, PQC_MLDSA_SEEDBYTES) != PQC_OK) {
-        pqc_memzero(rnd, PQC_MLDSA_SEEDBYTES);
-        return PQC_ERROR_RNG_FAILED;
-    }
-
-    pqc_shake256_init(&state);
-    pqc_shake256_absorb(&state, key, PQC_MLDSA_SEEDBYTES);
-    pqc_shake256_absorb(&state, rnd, PQC_MLDSA_SEEDBYTES);
-    pqc_shake256_absorb(&state, mu, PQC_MLDSA_CRHBYTES);
-    pqc_shake256_finalize(&state);
-    pqc_shake256_squeeze(&state, rhoprime, PQC_MLDSA_CRHBYTES);
-
-    /* Expand matrix and transform vectors */
-    pqc_mldsa_polyvec_matrix_expand(mat, rho, params->k, params->l);
-    pqc_mldsa_polyvecl_ntt(&s1, params->l);
-    pqc_mldsa_polyveck_ntt((pqc_mldsa_polyveck *)&s2, params->k);
-    pqc_mldsa_polyveck_ntt(&t0, params->k);
-
-    /* Rejection sampling loop */
-rej:
-    /* Sample intermediate vector y */
-    pqc_mldsa_expand_mask(&y, rhoprime, nonce++, params->gamma1, params->l);
-
-    /* w = A * NTT(y) */
-    z = y;
-    pqc_mldsa_polyvecl_ntt(&z, params->l);
-    pqc_mldsa_polyvec_matrix_pointwise(&w1, mat, &z,
-                                        params->k, params->l);
-    pqc_mldsa_polyveck_reduce(&w1, params->k);
-    pqc_mldsa_polyveck_invntt(&w1, params->k);
-
-    /* Decompose w and call the random oracle */
-    pqc_mldsa_polyveck_caddq(&w1, params->k);
-    pqc_mldsa_polyveck_decompose(&w1, &w0, &w1,
-                                  params->gamma2, params->k);
-    pqc_mldsa_polyveck_pack_w1(sig, &w1, params->k,
-                                params->gamma2, params->polyw1_packed);
-
-    pqc_shake256_init(&state);
-    pqc_shake256_absorb(&state, mu, PQC_MLDSA_CRHBYTES);
-    pqc_shake256_absorb(&state, sig, params->k * params->polyw1_packed);
-    pqc_shake256_finalize(&state);
-    pqc_shake256_squeeze(&state, sig, params->ctilde_bytes);
-
-    /* c~ is the first component of the signature. For an iteration that is
-     * rejected it is a hash of mu and w1 alone, and w1 = HighBits(A*y)
-     * depends only on the fresh mask y, not on s1 or s2; the key enters
-     * only through z and r0, which are never released for a rejected
-     * iteration. SampleInBall (poly_challenge) rejection-samples on c~,
-     * as FIPS 204 Algorithm 29 specifies, so it is declassified here as
-     * mldsa-native and the reference implementation do. */
-    PQC_CT_DECLASSIFY(sig, params->ctilde_bytes);
-
-    pqc_mldsa_poly_challenge(&cp, sig, params->ctilde_bytes, params->tau);
-    pqc_mldsa_poly_ntt(&cp);
-
-    /* Compute z, reject if it reveals secret */
-    pqc_mldsa_polyvecl_pointwise_poly(&z, &cp, &s1, params->l);
-    pqc_mldsa_polyvecl_invntt(&z, params->l);
-    pqc_mldsa_polyvecl_add(&z, &z, &y, params->l);
-    pqc_mldsa_polyvecl_reduce(&z, params->l);
-    if (mldsa_reject(pqc_mldsa_polyvecl_chknorm(&z,
-            params->gamma1 - (int32_t)params->beta, params->l)))
-        goto rej;
-
-    /* Check that subtracting cs2 does not change high bits of w and
-     * low bits do not reveal secret information */
-    pqc_mldsa_polyveck_pointwise_poly(&h, &cp, &s2, params->k);
-    pqc_mldsa_polyveck_invntt(&h, params->k);
-    pqc_mldsa_polyveck_sub(&w0, &w0, &h, params->k);
-    pqc_mldsa_polyveck_reduce(&w0, params->k);
-    if (mldsa_reject(pqc_mldsa_polyveck_chknorm(&w0,
-            params->gamma2 - (int32_t)params->beta, params->k)))
-        goto rej;
-
-    /* Compute hints for w1 */
-    pqc_mldsa_polyveck_pointwise_poly(&h, &cp, &t0, params->k);
-    pqc_mldsa_polyveck_invntt(&h, params->k);
-    pqc_mldsa_polyveck_reduce(&h, params->k);
-    if (mldsa_reject(pqc_mldsa_polyveck_chknorm(&h,
-            (int32_t)params->gamma2, params->k)))
-        goto rej;
-
-    pqc_mldsa_polyveck_add(&w0, &w0, &h, params->k);
-    n = pqc_mldsa_polyveck_make_hint(&h, &w0, &w1,
-                                      params->gamma2, params->k);
-    if (mldsa_reject(n > params->omega))
-        goto rej;
-
-    /* Accepted: z and h are released as the signature, so they are public
-     * from here. Packing h branches on which coefficients are set. */
-    PQC_CT_DECLASSIFY(&z, sizeof z);
-    PQC_CT_DECLASSIFY(&h, sizeof h);
-
-    /* Write signature: sig = (c_tilde || z || h) */
-    pqc_mldsa_pack_sig(sig, sig, &z, &h, params);
+    MLDSA_CALL(params, rc, signature, sig, msg, msglen, ctx, ctxlen, sk);
+    if (rc != 0)
+        return mldsa_status(rc);
     *siglen = params->sig_bytes;
+    return PQC_OK;
+}
 
-    /* Zeroize sensitive state */
-    pqc_memzero(seedbuf, sizeof(seedbuf));
-    pqc_memzero(rnd, sizeof(rnd));
-    pqc_memzero(&s1, sizeof(s1));
-    pqc_memzero(&s2, sizeof(s2));
-    pqc_memzero(&t0, sizeof(t0));
+pqc_status_t pqc_mldsa_sign_internal(const pqc_mldsa_params_t *params,
+                                      uint8_t *sig, size_t *siglen,
+                                      const uint8_t *msg, size_t msglen,
+                                      const uint8_t *prefix, size_t prefixlen,
+                                      const uint8_t rnd[PQC_MLDSA_RNDBYTES],
+                                      const uint8_t *sk)
+{
+    int rc;
 
+    if (!params || !sig || !siglen || !rnd || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if ((msglen && !msg) || (prefixlen && !prefix))
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    MLDSA_CALL(params, rc, signature_internal, sig, msg, msglen, prefix,
+               prefixlen, rnd, sk, 0);
+    if (rc != 0)
+        return mldsa_status(rc);
+    *siglen = params->sig_bytes;
+    return PQC_OK;
+}
+
+pqc_status_t pqc_mldsa_sign_mu(const pqc_mldsa_params_t *params,
+                                uint8_t *sig, size_t *siglen,
+                                const uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                const uint8_t rnd[PQC_MLDSA_RNDBYTES],
+                                const uint8_t *sk)
+{
+    int rc;
+
+    if (!params || !sig || !siglen || !mu || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    if (rnd) {
+        MLDSA_CALL(params, rc, signature_internal, sig, mu,
+                   PQC_MLDSA_CRHBYTES, NULL, 0, rnd, sk, 1);
+    } else {
+        MLDSA_CALL(params, rc, signature_extmu, sig, mu, sk);
+    }
+    if (rc != 0)
+        return mldsa_status(rc);
+    *siglen = params->sig_bytes;
     return PQC_OK;
 }
 
 /* ================================================================= */
-/*  ML-DSA.Verify                                                      */
-/*  Reference: crypto_sign_verify_internal in pq-crystals/dilithium    */
+/*  Verification                                                       */
 /* ================================================================= */
 
 pqc_status_t pqc_mldsa_verify(const pqc_mldsa_params_t *params,
@@ -369,16 +274,7 @@ pqc_status_t pqc_mldsa_verify(const pqc_mldsa_params_t *params,
                                const uint8_t *sig, size_t siglen,
                                const uint8_t *pk)
 {
-    unsigned int i;
-    uint8_t buf[PQC_MLDSA_K_MAX * 192]; /* max k * polyw1_packed */
-    uint8_t rho[PQC_MLDSA_SEEDBYTES];
-    uint8_t mu[PQC_MLDSA_CRHBYTES];
-    uint8_t c[PQC_MLDSA87_CTILDEBYTES];  /* max ctilde size */
-    uint8_t c2[PQC_MLDSA87_CTILDEBYTES];
-    pqc_mldsa_poly cp;
-    pqc_mldsa_polyvecl mat[PQC_MLDSA_K_MAX], z;
-    pqc_mldsa_polyveck t1, w1, h;
-    pqc_shake256_ctx state;
+    int rc;
 
     if (!params || !msg || !sig || !pk)
         return PQC_ERROR_INVALID_ARGUMENT;
@@ -386,182 +282,97 @@ pqc_status_t pqc_mldsa_verify(const pqc_mldsa_params_t *params,
      * not an error to report, it is a signature that does not verify. */
     if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
         return PQC_ERROR_VERIFICATION_FAILED;
-
     if (siglen != params->sig_bytes)
         return PQC_ERROR_VERIFICATION_FAILED;
 
-    pqc_mldsa_unpack_pk(rho, &t1, pk, params->k);
-    if (pqc_mldsa_unpack_sig(c, &z, &h, sig, params))
+    MLDSA_CALL(params, rc, verify, sig, msg, msglen, ctx, ctxlen, pk);
+    return rc == 0 ? PQC_OK : PQC_ERROR_VERIFICATION_FAILED;
+}
+
+pqc_status_t pqc_mldsa_verify_internal(const pqc_mldsa_params_t *params,
+                                        const uint8_t *msg, size_t msglen,
+                                        const uint8_t *prefix, size_t prefixlen,
+                                        const uint8_t *sig, size_t siglen,
+                                        const uint8_t *pk)
+{
+    int rc;
+
+    if (!params || !sig || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if ((msglen && !msg) || (prefixlen && !prefix))
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (siglen != params->sig_bytes)
         return PQC_ERROR_VERIFICATION_FAILED;
-    if (pqc_mldsa_polyvecl_chknorm(&z,
-            params->gamma1 - (int32_t)params->beta, params->l))
+
+    MLDSA_CALL(params, rc, verify_internal, sig, msg, msglen, prefix,
+               prefixlen, pk, 0);
+    return rc == 0 ? PQC_OK : PQC_ERROR_VERIFICATION_FAILED;
+}
+
+pqc_status_t pqc_mldsa_verify_mu(const pqc_mldsa_params_t *params,
+                                  const uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                  const uint8_t *sig, size_t siglen,
+                                  const uint8_t *pk)
+{
+    int rc;
+
+    if (!params || !mu || !sig || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (siglen != params->sig_bytes)
         return PQC_ERROR_VERIFICATION_FAILED;
 
-    /* tr = H(pk, 64); mu = H(tr || M', 64) as in sign */
-    {
-        uint8_t tr[PQC_MLDSA_TRBYTES];
-        pqc_shake256(tr, PQC_MLDSA_TRBYTES, pk, params->pk_bytes);
-        mldsa_compute_mu(mu, tr, ctx, ctxlen, msg, msglen);
-    }
-
-    /* Matrix-vector multiplication; compute Az - c*2^d*t1 */
-    pqc_mldsa_poly_challenge(&cp, c, params->ctilde_bytes, params->tau);
-    pqc_mldsa_polyvec_matrix_expand(mat, rho, params->k, params->l);
-
-    pqc_mldsa_polyvecl_ntt(&z, params->l);
-    pqc_mldsa_polyvec_matrix_pointwise(&w1, mat, &z,
-                                        params->k, params->l);
-
-    pqc_mldsa_poly_ntt(&cp);
-    pqc_mldsa_polyveck_shiftl(&t1, params->k);
-    pqc_mldsa_polyveck_ntt(&t1, params->k);
-    pqc_mldsa_polyveck_pointwise_poly(&t1, &cp, &t1, params->k);
-
-    pqc_mldsa_polyveck_sub(&w1, &w1, &t1, params->k);
-    pqc_mldsa_polyveck_reduce(&w1, params->k);
-    pqc_mldsa_polyveck_invntt(&w1, params->k);
-
-    /* Reconstruct w1 */
-    pqc_mldsa_polyveck_caddq(&w1, params->k);
-    pqc_mldsa_polyveck_use_hint(&w1, &w1, &h,
-                                 params->gamma2, params->k);
-    pqc_mldsa_polyveck_pack_w1(buf, &w1, params->k,
-                                params->gamma2, params->polyw1_packed);
-
-    /* Call random oracle and verify challenge */
-    pqc_shake256_init(&state);
-    pqc_shake256_absorb(&state, mu, PQC_MLDSA_CRHBYTES);
-    pqc_shake256_absorb(&state, buf, params->k * params->polyw1_packed);
-    pqc_shake256_finalize(&state);
-    pqc_shake256_squeeze(&state, c2, params->ctilde_bytes);
-
-    for (i = 0; i < params->ctilde_bytes; ++i)
-        if (c[i] != c2[i])
-            return PQC_ERROR_VERIFICATION_FAILED;
-
-    return PQC_OK;
+    MLDSA_CALL(params, rc, verify_extmu, sig, mu, pk);
+    return rc == 0 ? PQC_OK : PQC_ERROR_VERIFICATION_FAILED;
 }
 
 /* ================================================================= */
 /*  Vtable wrappers for the unified signature API                      */
 /* ================================================================= */
 
-static pqc_status_t mldsa44_sign_ctx(uint8_t *sig, size_t *siglen,
-                                      const uint8_t *msg, size_t msglen,
-                                      const uint8_t *ctx, size_t ctxlen,
-                                      const uint8_t *sk)
-{
-    return pqc_mldsa_sign(&PQC_MLDSA_44, sig, siglen, msg, msglen,
-                          ctx, ctxlen, sk);
-}
+#define DEFINE_MLDSA_OPS(LVL)                                                  \
+    static pqc_status_t mldsa##LVL##_keygen(uint8_t *pk, uint8_t *sk)          \
+    {                                                                          \
+        return pqc_mldsa_keygen(&PQC_MLDSA_##LVL, pk, sk);                     \
+    }                                                                          \
+    static pqc_status_t mldsa##LVL##_sign(uint8_t *sig, size_t *siglen,        \
+                                          const uint8_t *msg, size_t msglen,   \
+                                          const uint8_t *sk)                   \
+    {                                                                          \
+        return pqc_mldsa_sign(&PQC_MLDSA_##LVL, sig, siglen, msg, msglen,      \
+                              NULL, 0, sk);                                    \
+    }                                                                          \
+    static pqc_status_t mldsa##LVL##_verify(const uint8_t *msg, size_t msglen, \
+                                            const uint8_t *sig, size_t siglen, \
+                                            const uint8_t *pk)                 \
+    {                                                                          \
+        return pqc_mldsa_verify(&PQC_MLDSA_##LVL, msg, msglen, NULL, 0,        \
+                                sig, siglen, pk);                              \
+    }                                                                          \
+    static pqc_status_t mldsa##LVL##_sign_ctx(uint8_t *sig, size_t *siglen,    \
+                                              const uint8_t *msg,              \
+                                              size_t msglen,                   \
+                                              const uint8_t *ctx,              \
+                                              size_t ctxlen,                   \
+                                              const uint8_t *sk)               \
+    {                                                                          \
+        return pqc_mldsa_sign(&PQC_MLDSA_##LVL, sig, siglen, msg, msglen,      \
+                              ctx, ctxlen, sk);                                \
+    }                                                                          \
+    static pqc_status_t mldsa##LVL##_verify_ctx(const uint8_t *msg,            \
+                                                size_t msglen,                 \
+                                                const uint8_t *ctx,            \
+                                                size_t ctxlen,                 \
+                                                const uint8_t *sig,            \
+                                                size_t siglen,                 \
+                                                const uint8_t *pk)             \
+    {                                                                          \
+        return pqc_mldsa_verify(&PQC_MLDSA_##LVL, msg, msglen, ctx, ctxlen,    \
+                                sig, siglen, pk);                              \
+    }
 
-static pqc_status_t mldsa44_verify_ctx(const uint8_t *msg, size_t msglen,
-                                        const uint8_t *ctx, size_t ctxlen,
-                                        const uint8_t *sig, size_t siglen,
-                                        const uint8_t *pk)
-{
-    return pqc_mldsa_verify(&PQC_MLDSA_44, msg, msglen, ctx, ctxlen,
-                            sig, siglen, pk);
-}
-
-static pqc_status_t mldsa44_keygen(uint8_t *pk, uint8_t *sk)
-{
-    return pqc_mldsa_keygen(&PQC_MLDSA_44, pk, sk);
-}
-
-static pqc_status_t mldsa44_sign(uint8_t *sig, size_t *siglen,
-                                  const uint8_t *msg, size_t msglen,
-                                  const uint8_t *sk)
-{
-    return pqc_mldsa_sign(&PQC_MLDSA_44, sig, siglen, msg, msglen,
-                          NULL, 0, sk);
-}
-
-static pqc_status_t mldsa44_verify(const uint8_t *msg, size_t msglen,
-                                    const uint8_t *sig, size_t siglen,
-                                    const uint8_t *pk)
-{
-    return pqc_mldsa_verify(&PQC_MLDSA_44, msg, msglen, NULL, 0,
-                            sig, siglen, pk);
-}
-
-static pqc_status_t mldsa65_sign_ctx(uint8_t *sig, size_t *siglen,
-                                      const uint8_t *msg, size_t msglen,
-                                      const uint8_t *ctx, size_t ctxlen,
-                                      const uint8_t *sk)
-{
-    return pqc_mldsa_sign(&PQC_MLDSA_65, sig, siglen, msg, msglen,
-                          ctx, ctxlen, sk);
-}
-
-static pqc_status_t mldsa65_verify_ctx(const uint8_t *msg, size_t msglen,
-                                        const uint8_t *ctx, size_t ctxlen,
-                                        const uint8_t *sig, size_t siglen,
-                                        const uint8_t *pk)
-{
-    return pqc_mldsa_verify(&PQC_MLDSA_65, msg, msglen, ctx, ctxlen,
-                            sig, siglen, pk);
-}
-
-static pqc_status_t mldsa65_keygen(uint8_t *pk, uint8_t *sk)
-{
-    return pqc_mldsa_keygen(&PQC_MLDSA_65, pk, sk);
-}
-
-static pqc_status_t mldsa65_sign(uint8_t *sig, size_t *siglen,
-                                  const uint8_t *msg, size_t msglen,
-                                  const uint8_t *sk)
-{
-    return pqc_mldsa_sign(&PQC_MLDSA_65, sig, siglen, msg, msglen,
-                          NULL, 0, sk);
-}
-
-static pqc_status_t mldsa65_verify(const uint8_t *msg, size_t msglen,
-                                    const uint8_t *sig, size_t siglen,
-                                    const uint8_t *pk)
-{
-    return pqc_mldsa_verify(&PQC_MLDSA_65, msg, msglen, NULL, 0,
-                            sig, siglen, pk);
-}
-
-static pqc_status_t mldsa87_sign_ctx(uint8_t *sig, size_t *siglen,
-                                      const uint8_t *msg, size_t msglen,
-                                      const uint8_t *ctx, size_t ctxlen,
-                                      const uint8_t *sk)
-{
-    return pqc_mldsa_sign(&PQC_MLDSA_87, sig, siglen, msg, msglen,
-                          ctx, ctxlen, sk);
-}
-
-static pqc_status_t mldsa87_verify_ctx(const uint8_t *msg, size_t msglen,
-                                        const uint8_t *ctx, size_t ctxlen,
-                                        const uint8_t *sig, size_t siglen,
-                                        const uint8_t *pk)
-{
-    return pqc_mldsa_verify(&PQC_MLDSA_87, msg, msglen, ctx, ctxlen,
-                            sig, siglen, pk);
-}
-
-static pqc_status_t mldsa87_keygen(uint8_t *pk, uint8_t *sk)
-{
-    return pqc_mldsa_keygen(&PQC_MLDSA_87, pk, sk);
-}
-
-static pqc_status_t mldsa87_sign(uint8_t *sig, size_t *siglen,
-                                  const uint8_t *msg, size_t msglen,
-                                  const uint8_t *sk)
-{
-    return pqc_mldsa_sign(&PQC_MLDSA_87, sig, siglen, msg, msglen,
-                          NULL, 0, sk);
-}
-
-static pqc_status_t mldsa87_verify(const uint8_t *msg, size_t msglen,
-                                    const uint8_t *sig, size_t siglen,
-                                    const uint8_t *pk)
-{
-    return pqc_mldsa_verify(&PQC_MLDSA_87, msg, msglen, NULL, 0,
-                            sig, siglen, pk);
-}
+DEFINE_MLDSA_OPS(44)
+DEFINE_MLDSA_OPS(65)
+DEFINE_MLDSA_OPS(87)
 
 /* ================================================================= */
 /*  Registration                                                       */
