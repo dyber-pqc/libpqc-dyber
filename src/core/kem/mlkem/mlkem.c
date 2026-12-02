@@ -121,6 +121,20 @@ pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
         return PQC_ERROR_RNG_FAILED;
     }
 
+    rc = pqc_mlkem_keygen_derand(params, pk, sk, coins);
+    pqc_memzero(coins, sizeof(coins));
+    return rc;
+}
+
+pqc_status_t pqc_mlkem_keygen_derand(const pqc_mlkem_params_t *params,
+                                      uint8_t *pk,
+                                      uint8_t *sk,
+                                      const uint8_t coins[64])
+{
+    if (!params || !pk || !sk || !coins) {
+        return PQC_ERROR_INVALID_ARGUMENT;
+    }
+
     /* IND-CPA key generation from first 32 bytes of coins */
     pqc_mlkem_indcpa_keypair_derand(pk, sk, coins, params);
 
@@ -198,8 +212,6 @@ pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
                                const uint8_t *pk)
 {
     uint8_t coins[PQC_MLKEM_SYMBYTES];
-    uint8_t buf[2 * PQC_MLKEM_SYMBYTES];
-    uint8_t kr[2 * PQC_MLKEM_SYMBYTES]; /* will contain key, coins */
     pqc_status_t rc;
 
     if (!params || !ct || !ss || !pk) {
@@ -218,7 +230,29 @@ pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
         return PQC_ERROR_RNG_FAILED;
     }
 
-    memcpy(buf, coins, PQC_MLKEM_SYMBYTES);
+    rc = pqc_mlkem_encaps_derand(params, ct, ss, pk, coins);
+    pqc_memzero(coins, sizeof(coins));
+    return rc;
+}
+
+pqc_status_t pqc_mlkem_encaps_derand(const pqc_mlkem_params_t *params,
+                                      uint8_t *ct,
+                                      uint8_t *ss,
+                                      const uint8_t *pk,
+                                      const uint8_t m[32])
+{
+    uint8_t buf[2 * PQC_MLKEM_SYMBYTES];
+    uint8_t kr[2 * PQC_MLKEM_SYMBYTES]; /* will contain key, coins */
+
+    if (!params || !ct || !ss || !pk || !m) {
+        return PQC_ERROR_INVALID_ARGUMENT;
+    }
+
+    if (!mlkem_ek_modulus_ok(pk, params)) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+
+    memcpy(buf, m, PQC_MLKEM_SYMBYTES);
 
     /* Multitarget countermeasure for coins + contributory KEM */
     pqc_sha3_256(buf + PQC_MLKEM_SYMBYTES, pk, params->pk_bytes);
@@ -231,6 +265,8 @@ pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
 
     memcpy(ss, kr, PQC_MLKEM_SYMBYTES);
 
+    pqc_memzero(buf, sizeof(buf));
+    pqc_memzero(kr, sizeof(kr));
     return PQC_OK;
 }
 

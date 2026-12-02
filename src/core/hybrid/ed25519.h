@@ -27,6 +27,9 @@ extern "C" {
  */
 int ed25519_keygen(uint8_t pk[32], uint8_t sk[32]);
 
+/** The public key of a 32-byte secret key (seed), RFC 8032 section 5.1.5. */
+void ed25519_public_key(uint8_t pk[32], const uint8_t sk[32]);
+
 /**
  * Sign a message. sig is 64 bytes. Deterministic (RFC 8032).
  * Returns 0 on success.

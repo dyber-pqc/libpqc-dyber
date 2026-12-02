@@ -132,22 +132,38 @@ static void mldsa_compute_mu(uint8_t mu[PQC_MLDSA_CRHBYTES],
 pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
                                uint8_t *pk, uint8_t *sk)
 {
-    uint8_t seedbuf[2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_CRHBYTES];
-    uint8_t tr[PQC_MLDSA_TRBYTES];
-    const uint8_t *rho, *rhoprime, *key;
-    pqc_mldsa_polyvecl mat[PQC_MLDSA_K_MAX];
-    pqc_mldsa_polyvecl s1, s1hat;
-    pqc_mldsa_polyveck s2, t1, t0;
+    uint8_t xi[PQC_MLDSA_SEEDBYTES];
     pqc_status_t status;
 
     if (!params || !pk || !sk)
         return PQC_ERROR_INVALID_ARGUMENT;
 
     /* Get randomness for rho, rhoprime and key */
-    status = pqc_randombytes(seedbuf, PQC_MLDSA_SEEDBYTES);
+    status = pqc_randombytes(xi, PQC_MLDSA_SEEDBYTES);
     if (status != PQC_OK)
         return PQC_ERROR_RNG_FAILED;
 
+    status = pqc_mldsa_keygen_internal(params, pk, sk, xi);
+    pqc_memzero(xi, sizeof(xi));
+    return status;
+}
+
+/* ML-DSA.KeyGen_internal(xi), FIPS 204 Algorithm 6. */
+pqc_status_t pqc_mldsa_keygen_internal(const pqc_mldsa_params_t *params,
+                                        uint8_t *pk, uint8_t *sk,
+                                        const uint8_t xi[32])
+{
+    uint8_t seedbuf[2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_CRHBYTES];
+    uint8_t tr[PQC_MLDSA_TRBYTES];
+    const uint8_t *rho, *rhoprime, *key;
+    pqc_mldsa_polyvecl mat[PQC_MLDSA_K_MAX];
+    pqc_mldsa_polyvecl s1, s1hat;
+    pqc_mldsa_polyveck s2, t1, t0;
+
+    if (!params || !pk || !sk || !xi)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    memcpy(seedbuf, xi, PQC_MLDSA_SEEDBYTES);
     seedbuf[PQC_MLDSA_SEEDBYTES + 0] = (uint8_t)params->k;
     seedbuf[PQC_MLDSA_SEEDBYTES + 1] = (uint8_t)params->l;
     pqc_shake256(seedbuf,

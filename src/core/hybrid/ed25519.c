@@ -416,6 +416,12 @@ int ed25519_keygen(uint8_t pk[32], uint8_t sk[32])
     if (rc != PQC_OK)
         return (int)rc;
 
+    ed25519_public_key(pk, sk);
+    return 0;
+}
+
+void ed25519_public_key(uint8_t pk[32], const uint8_t sk[32])
+{
     /* Hash the secret key */
     uint8_t az[64];
     pqc_sha512(az, sk, 32);
@@ -432,8 +438,6 @@ int ed25519_keygen(uint8_t pk[32], uint8_t sk[32])
 
     /* Wipe sensitive data */
     pqc_memzero(az, sizeof(az));
-
-    return 0;
 }
 
 int ed25519_sign(uint8_t sig[64], const uint8_t *msg, size_t msglen,

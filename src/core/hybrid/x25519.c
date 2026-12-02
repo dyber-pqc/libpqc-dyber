@@ -128,6 +128,17 @@ int x25519_keygen(uint8_t pk[32], uint8_t sk[32])
     return 0;
 }
 
+void x25519_scalarmult(uint8_t q[32], const uint8_t n[32],
+                       const uint8_t p[32])
+{
+    x25519_scalar_mult(q, n, p);
+}
+
+void x25519_public_key(uint8_t pk[32], const uint8_t sk[32])
+{
+    x25519_scalar_mult(pk, sk, x25519_basepoint);
+}
+
 int x25519_shared_secret(uint8_t ss[32], const uint8_t pk[32],
                           const uint8_t sk[32])
 {

@@ -42,6 +42,16 @@ pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
                                uint8_t *pk,
                                uint8_t *sk);
 
+/**
+ * ML-KEM.KeyGen_internal(d, z) (FIPS 203 Algorithm 16): deterministic key
+ * generation from coins = d || z (64 bytes). pqc_mlkem_keygen() is this
+ * with random coins. Used by X-Wing, which derives d and z from its seed.
+ */
+pqc_status_t pqc_mlkem_keygen_derand(const pqc_mlkem_params_t *params,
+                                      uint8_t *pk,
+                                      uint8_t *sk,
+                                      const uint8_t coins[64]);
+
 /* ------------------------------------------------------------------ */
 /*  ML-KEM.Encaps (Algorithm 17 in FIPS 203)                            */
 /* ------------------------------------------------------------------ */
@@ -60,6 +70,17 @@ pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
                                uint8_t *ct,
                                uint8_t *ss,
                                const uint8_t *pk);
+
+/**
+ * ML-KEM.Encaps_internal(ek, m) (FIPS 203 Algorithm 17) with the input
+ * check of section 7.2: deterministic encapsulation with the 32-byte m.
+ * pqc_mlkem_encaps() is this with a random m.
+ */
+pqc_status_t pqc_mlkem_encaps_derand(const pqc_mlkem_params_t *params,
+                                      uint8_t *ct,
+                                      uint8_t *ss,
+                                      const uint8_t *pk,
+                                      const uint8_t m[32]);
 
 /* ------------------------------------------------------------------ */
 /*  ML-KEM.Decaps (Algorithm 18 in FIPS 203)                            */

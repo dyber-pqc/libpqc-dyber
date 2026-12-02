@@ -35,6 +35,15 @@ pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
                                uint8_t *pk, uint8_t *sk);
 
 /**
+ * ML-DSA.KeyGen_internal(xi) (FIPS 204 Algorithm 6): deterministic key
+ * generation from the 32-byte seed xi. pqc_mldsa_keygen() is this with a
+ * random xi. Composite ML-DSA (RFC 10073) stores xi as the private key.
+ */
+pqc_status_t pqc_mldsa_keygen_internal(const pqc_mldsa_params_t *params,
+                                        uint8_t *pk, uint8_t *sk,
+                                        const uint8_t xi[32]);
+
+/**
  * Generate an ML-DSA signature (FIPS 204 Algorithm 2, ML-DSA.Sign, hedged).
  *
  * @param params   Parameter set.
