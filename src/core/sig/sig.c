@@ -28,15 +28,7 @@
  *    key on keygen failure, the signature on signing failure. The secret
  *    key of a stateful scheme is the caller's state and is never wiped.
  */
-#define SIG_STACK_WIPE(vt)                                                  \
-    pqc_stack_wipe((vt)->stack_wipe_bytes ? (vt)->stack_wipe_bytes          \
-                                          : PQC_STACK_WIPE_DEFAULT)
-
-#define SIG_WIPE_FAILED_SIGNATURE(vt, sig, siglen)                          \
-    do {                                                                    \
-        pqc_memzero((sig), (vt)->max_signature_size);                       \
-        *(siglen) = 0;                                                      \
-    } while (0)
+/* SIG_STACK_WIPE and SIG_WIPE_FAILED_SIGNATURE: see sig_internal.h. */
 
 static const pqc_sig_vtable_t *sig_vtables[PQC_SIG_MAX_ALGORITHMS];
 /* Set for algorithms known not to work; see pqc_set_experimental(). */
@@ -192,10 +184,17 @@ size_t pqc_sig_seed_size(const PQC_SIG *sig) {
 pqc_status_t pqc_sig_keygen_from_seed(const PQC_SIG *sig,
                                        uint8_t *pk, uint8_t *sk,
                                        const uint8_t *seed, size_t seed_len) {
+    pqc_status_t rc;
     if (!sig || !pk || !sk || !seed) return PQC_ERROR_INVALID_ARGUMENT;
     if (!sig->vtable->keygen_from_seed) return PQC_ERROR_NOT_SUPPORTED;
     if (seed_len != sig->vtable->seed_size) return PQC_ERROR_INVALID_ARGUMENT;
-    return sig->vtable->keygen_from_seed(pk, sk, seed);
+    rc = sig->vtable->keygen_from_seed(pk, sk, seed);
+    SIG_STACK_WIPE(sig->vtable);
+    if (rc != PQC_OK) {
+        pqc_memzero(sk, sig->vtable->secret_key_size);
+        pqc_memzero(pk, sig->vtable->public_key_size);
+    }
+    return rc;
 }
 
 pqc_status_t pqc_sig_sign(const PQC_SIG *sig,

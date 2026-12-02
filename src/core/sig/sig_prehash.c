@@ -104,6 +104,7 @@ pqc_status_t pqc_sig_sign_digest(const PQC_SIG *sig,
     uint8_t oid_ph[PREHASH_OID_BYTES + PREHASH_MAX_DIGEST];
     const prehash_info_t *h;
     size_t n;
+    pqc_status_t rc;
 
     if (!sig || !signature || !signature_len || !digest || !secret_key)
         return PQC_ERROR_INVALID_ARGUMENT;
@@ -117,8 +118,12 @@ pqc_status_t pqc_sig_sign_digest(const PQC_SIG *sig,
     if (digest_len != h->digest_len)
         return PQC_ERROR_INVALID_ARGUMENT;
     n = prehash_encode(oid_ph, h, digest);
-    return sig->vtable->sign_prehash(signature, signature_len, oid_ph, n,
-                                     context, context_len, secret_key);
+    rc = sig->vtable->sign_prehash(signature, signature_len, oid_ph, n,
+                                   context, context_len, secret_key);
+    SIG_STACK_WIPE(sig->vtable);
+    if (rc != PQC_OK)
+        SIG_WIPE_FAILED_SIGNATURE(sig->vtable, signature, signature_len);
+    return rc;
 }
 
 pqc_status_t pqc_sig_verify_digest(const PQC_SIG *sig,
@@ -225,13 +230,19 @@ pqc_status_t pqc_sig_sign_mu(const PQC_SIG *sig,
                               const uint8_t *mu, size_t mu_len,
                               const uint8_t *secret_key)
 {
+    pqc_status_t rc;
+
     if (!sig || !signature || !signature_len || !mu || !secret_key)
         return PQC_ERROR_INVALID_ARGUMENT;
     if (!sig->vtable->sign_mu)
         return PQC_ERROR_NOT_SUPPORTED;
     if (mu_len != PQC_SIG_MU_BYTES)
         return PQC_ERROR_INVALID_ARGUMENT;
-    return sig->vtable->sign_mu(signature, signature_len, mu, secret_key);
+    rc = sig->vtable->sign_mu(signature, signature_len, mu, secret_key);
+    SIG_STACK_WIPE(sig->vtable);
+    if (rc != PQC_OK)
+        SIG_WIPE_FAILED_SIGNATURE(sig->vtable, signature, signature_len);
+    return rc;
 }
 
 pqc_status_t pqc_sig_verify_mu(const PQC_SIG *sig,

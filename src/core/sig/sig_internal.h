@@ -117,6 +117,27 @@ struct pqc_sig_s {
 
 int pqc_sig_add_vtable(const pqc_sig_vtable_t *vt);
 int pqc_sig_register_all(void);
+
+/*
+ * Zeroization at the dispatch layer (docs/zeroization.md), shared by sig.c
+ * and sig_prehash.c:
+ *  - after key generation and signing, zero the stack the algorithm used,
+ *    which held its secret temporaries. Used in the public function itself,
+ *    so the wipe starts where the algorithm's frames started;
+ *  - when one fails, wipe the output it may have half-written: the secret
+ *    key on keygen failure, the signature on signing failure. The secret
+ *    key of a stateful scheme is the caller's state and is never wiped.
+ */
+#define SIG_STACK_WIPE(vt)                                                  \
+    pqc_stack_wipe((vt)->stack_wipe_bytes ? (vt)->stack_wipe_bytes          \
+                                          : PQC_STACK_WIPE_DEFAULT)
+
+#define SIG_WIPE_FAILED_SIGNATURE(vt, sig, siglen)                          \
+    do {                                                                    \
+        pqc_memzero((sig), (vt)->max_signature_size);                       \
+        *(siglen) = 0;                                                      \
+    } while (0)
+
 const pqc_sig_vtable_t *pqc_sig_find_vtable(const char *algorithm);
 
 /* Algorithm family registration */

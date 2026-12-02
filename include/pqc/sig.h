@@ -188,8 +188,8 @@ PQC_API size_t pqc_sig_seed_size(const PQC_SIG *sig);
  *         ::PQC_ERROR_NOT_SUPPORTED if the algorithm has no defined seed
  *         format (pqc_sig_seed_size() returns 0), which includes every
  *         stateful scheme; ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL if the
- *         algorithm's key generation fails. This function does not wipe
- *         the output buffers on error; their contents are then unspecified.
+ *         algorithm's key generation fails. If key generation itself
+ *         fails, both key buffers are zeroed.
  */
 PQC_API pqc_status_t pqc_sig_keygen_from_seed(const PQC_SIG *sig,
                                                uint8_t *public_key,
@@ -392,8 +392,9 @@ PQC_API size_t pqc_prehash_digest_size(pqc_prehash_t hash);
  *         without pre-hash signing or a @p hash outside ::pqc_prehash_t;
  *         ::PQC_ERROR_RNG_FAILED if the random number generator failed;
  *         ::PQC_ERROR_INVALID_KEY, ::PQC_ERROR_ALLOC or
- *         ::PQC_ERROR_INTERNAL for other failures. On error the contents
- *         of @p signature and @p signature_len are unspecified.
+ *         ::PQC_ERROR_INTERNAL for other failures. If signing itself
+ *         fails, the signature buffer is zeroed and @p signature_len set
+ *         to 0.
  */
 PQC_API pqc_status_t pqc_sig_sign_prehash(const PQC_SIG *sig,
                                            uint8_t *signature,
@@ -464,8 +465,9 @@ PQC_API pqc_status_t pqc_sig_verify_prehash(const PQC_SIG *sig,
  * @param secret_key    The signer's secret key,
  *                      pqc_sig_secret_key_size() bytes.
  * @return As pqc_sig_sign_prehash(), plus ::PQC_ERROR_INVALID_ARGUMENT if
- *         @p digest_len is not pqc_prehash_digest_size(hash). On error the
- *         contents of @p signature and @p signature_len are unspecified.
+ *         @p digest_len is not pqc_prehash_digest_size(hash). If signing
+ *         itself fails, the signature buffer is zeroed and @p signature_len
+ *         set to 0.
  */
 PQC_API pqc_status_t pqc_sig_sign_digest(const PQC_SIG *sig,
                                           uint8_t *signature,
@@ -567,9 +569,9 @@ PQC_API pqc_status_t pqc_sig_compute_mu(const PQC_SIG *sig,
  *         @p mu_len is not ::PQC_SIG_MU_BYTES; ::PQC_ERROR_NOT_SUPPORTED
  *         for an algorithm other than ML-DSA-*; ::PQC_ERROR_RNG_FAILED if
  *         the random number generator failed; ::PQC_ERROR_INVALID_KEY,
- *         ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL for other failures. On
- *         error the contents of @p signature and @p signature_len are
- *         unspecified.
+ *         ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL for other failures. If
+ *         signing itself fails, the signature buffer is zeroed and
+ *         @p signature_len set to 0.
  */
 PQC_API pqc_status_t pqc_sig_sign_mu(const PQC_SIG *sig,
                                       uint8_t *signature,

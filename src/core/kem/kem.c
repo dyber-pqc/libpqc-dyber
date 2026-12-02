@@ -175,10 +175,17 @@ size_t pqc_kem_seed_size(const PQC_KEM *kem) {
 pqc_status_t pqc_kem_keygen_from_seed(const PQC_KEM *kem,
                                        uint8_t *pk, uint8_t *sk,
                                        const uint8_t *seed, size_t seed_len) {
+    pqc_status_t rc;
     if (!kem || !pk || !sk || !seed) return PQC_ERROR_INVALID_ARGUMENT;
     if (!kem->vtable->keygen_from_seed) return PQC_ERROR_NOT_SUPPORTED;
     if (seed_len != kem->vtable->seed_size) return PQC_ERROR_INVALID_ARGUMENT;
-    return kem->vtable->keygen_from_seed(pk, sk, seed);
+    rc = kem->vtable->keygen_from_seed(pk, sk, seed);
+    KEM_STACK_WIPE(kem->vtable);
+    if (rc != PQC_OK) {
+        pqc_memzero(sk, kem->vtable->secret_key_size);
+        pqc_memzero(pk, kem->vtable->public_key_size);
+    }
+    return rc;
 }
 
 pqc_status_t pqc_kem_encaps(const PQC_KEM *kem, uint8_t *ct, uint8_t *ss,

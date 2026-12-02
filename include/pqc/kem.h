@@ -173,8 +173,8 @@ PQC_API size_t pqc_kem_seed_size(const PQC_KEM *kem);
  *         ::PQC_ERROR_NOT_SUPPORTED if the algorithm has no defined seed
  *         format (pqc_kem_seed_size() returns 0);
  *         ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL if the algorithm's key
- *         generation fails. This function does not wipe the output
- *         buffers on error; their contents are then unspecified.
+ *         generation fails. If key generation itself fails, both key
+ *         buffers are zeroed.
  */
 PQC_API pqc_status_t pqc_kem_keygen_from_seed(const PQC_KEM *kem,
                                                uint8_t *public_key,
