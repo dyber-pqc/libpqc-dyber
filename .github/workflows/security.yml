@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
       - name: Build with ASan + UBSan
@@ -74,7 +74,7 @@ jobs:
     # A real gate: a sanitizer finding or a timeout fails the run.
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
       - name: Build with ASan
@@ -102,7 +102,7 @@ jobs:
     # A real gate: a sanitizer finding or a timeout fails the run.
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
       - name: Build with UBSan
@@ -135,7 +135,7 @@ jobs:
     # A real gate: a sanitizer finding or a timeout fails the run.
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
       - name: Build with MSan
@@ -195,7 +195,7 @@ jobs:
     timeout-minutes: 90
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build valgrind
       - name: Build
@@ -235,7 +235,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build valgrind
       - name: Build
@@ -261,7 +261,7 @@ jobs:
             --report ct-report.md --logs ct-logs
       - name: Upload report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ctgrind-all
           path: |
@@ -278,7 +278,7 @@ jobs:
     timeout-minutes: 30
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y cppcheck
       - name: Run cppcheck
@@ -295,7 +295,7 @@ jobs:
             src/core/ 2>&1 | tee cppcheck-report.txt
       - name: Upload report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cppcheck-report
           path: cppcheck-report.txt
@@ -306,7 +306,7 @@ jobs:
     timeout-minutes: 45
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang-tools
       - name: Configure
@@ -320,7 +320,7 @@ jobs:
             cmake --build build 2>&1 | tee scan-build-report.txt
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: scan-build-results
           path: |
@@ -341,7 +341,7 @@ jobs:
       matrix:
         compiler: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build clang
       - name: Build with warnings as errors
@@ -356,7 +356,7 @@ jobs:
           cmake --build build 2>&1 | tee warnings.log
       - name: Upload warning log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: warnings-${{ matrix.compiler }}
           path: warnings.log
@@ -371,7 +371,7 @@ jobs:
     timeout-minutes: 45
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - name: Build 1
