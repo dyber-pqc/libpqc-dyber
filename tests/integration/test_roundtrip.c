@@ -34,6 +34,51 @@ int main(void) {
                pqc_sig_is_enabled(pqc_sig_algorithm_name(i)) ? "" : " (disabled)");
     }
 
+    /* pqc_algorithm_info() agrees with the KEM and signature registries
+     * (it was declared but not defined before 0.4.0). */
+    {
+        pqc_algorithm_info_t info;
+        int bad = 0;
+        for (int i = 0; i < pqc_kem_algorithm_count(); i++) {
+            const char *n = pqc_kem_algorithm_name(i);
+            PQC_KEM *k = pqc_kem_new(n);
+            if (pqc_algorithm_info(n, &info) != PQC_OK || !k ||
+                strcmp(info.name, n) != 0 || !info.enabled ||
+                (info.type != PQC_ALG_TYPE_KEM &&
+                 info.type != PQC_ALG_TYPE_HYBRID_KEM) ||
+                info.security_level != pqc_kem_security_level(k) ||
+                (info.type == PQC_ALG_TYPE_HYBRID_KEM) != (strchr(n, '+') != NULL)) {
+                printf("FAIL: pqc_algorithm_info(\"%s\")\n", n);
+                bad = 1;
+            }
+            pqc_kem_free(k);
+        }
+        for (int i = 0; i < pqc_sig_algorithm_count(); i++) {
+            const char *n = pqc_sig_algorithm_name(i);
+            PQC_SIG *s = pqc_sig_new(n);
+            pqc_alg_type_t want = !s ? PQC_ALG_TYPE_SIG
+                : pqc_sig_is_stateful(s) ? PQC_ALG_TYPE_SIG_STATEFUL
+                : (strstr(n, "+Ed25519") || strstr(n, "+P256"))
+                    ? PQC_ALG_TYPE_HYBRID_SIG : PQC_ALG_TYPE_SIG;
+            if (pqc_algorithm_info(n, &info) != PQC_OK || !s ||
+                strcmp(info.name, n) != 0 || !info.enabled ||
+                info.type != want ||
+                info.security_level != pqc_sig_security_level(s)) {
+                printf("FAIL: pqc_algorithm_info(\"%s\")\n", n);
+                bad = 1;
+            }
+            pqc_sig_free(s);
+        }
+        if (pqc_algorithm_info("no-such-algorithm", &info) != PQC_ERROR_NOT_SUPPORTED ||
+            pqc_algorithm_info(NULL, &info) != PQC_ERROR_INVALID_ARGUMENT) {
+            printf("FAIL: pqc_algorithm_info error cases\n");
+            bad = 1;
+        }
+        if (bad)
+            return 1;
+        printf("\npqc_algorithm_info: consistent for every algorithm\n");
+    }
+
     printf("\nAll integration tests passed.\n");
 
     pqc_cleanup();

@@ -15,6 +15,19 @@
 #include "pqc/pqc_config.h"
 #include "core/kem/kem_internal.h"
 #include "core/common/once.h"
+#include "core/common/mem_internal.h"
+
+/*
+ * Zeroization at the dispatch layer (docs/zeroization.md):
+ *  - after keygen, encaps and decaps, zero the stack the algorithm used,
+ *    which held its secret temporaries (seeds, noise, the re-encryption in
+ *    decapsulation). Called from the public function itself, not a helper,
+ *    so that the wipe starts where the algorithm's frames started;
+ *  - when one fails, wipe the secret output it may have half-written.
+ */
+#define KEM_STACK_WIPE(vt)                                                  \
+    pqc_stack_wipe((vt)->stack_wipe_bytes ? (vt)->stack_wipe_bytes          \
+                                          : PQC_STACK_WIPE_DEFAULT)
 
 static const pqc_kem_vtable_t *kem_vtables[PQC_KEM_MAX_ALGORITHMS];
 /* Set for algorithms known not to work; see pqc_set_experimental(). */
@@ -144,8 +157,15 @@ pqc_security_level_t pqc_kem_security_level(const PQC_KEM *kem) {
 }
 
 pqc_status_t pqc_kem_keygen(const PQC_KEM *kem, uint8_t *pk, uint8_t *sk) {
+    pqc_status_t rc;
     if (!kem || !pk || !sk) return PQC_ERROR_INVALID_ARGUMENT;
-    return kem->vtable->keygen(pk, sk);
+    rc = kem->vtable->keygen(pk, sk);
+    KEM_STACK_WIPE(kem->vtable);
+    if (rc != PQC_OK) {
+        pqc_memzero(sk, kem->vtable->secret_key_size);
+        pqc_memzero(pk, kem->vtable->public_key_size);
+    }
+    return rc;
 }
 
 size_t pqc_kem_seed_size(const PQC_KEM *kem) {
@@ -163,14 +183,24 @@ pqc_status_t pqc_kem_keygen_from_seed(const PQC_KEM *kem,
 
 pqc_status_t pqc_kem_encaps(const PQC_KEM *kem, uint8_t *ct, uint8_t *ss,
                              const uint8_t *pk) {
+    pqc_status_t rc;
     if (!kem || !ct || !ss || !pk) return PQC_ERROR_INVALID_ARGUMENT;
-    return kem->vtable->encaps(ct, ss, pk);
+    rc = kem->vtable->encaps(ct, ss, pk);
+    KEM_STACK_WIPE(kem->vtable);
+    if (rc != PQC_OK)
+        pqc_memzero(ss, kem->vtable->shared_secret_size);
+    return rc;
 }
 
 pqc_status_t pqc_kem_decaps(const PQC_KEM *kem, uint8_t *ss, const uint8_t *ct,
                              const uint8_t *sk) {
+    pqc_status_t rc;
     if (!kem || !ss || !ct || !sk) return PQC_ERROR_INVALID_ARGUMENT;
-    return kem->vtable->decaps(ss, ct, sk);
+    rc = kem->vtable->decaps(ss, ct, sk);
+    KEM_STACK_WIPE(kem->vtable);
+    if (rc != PQC_OK)
+        pqc_memzero(ss, kem->vtable->shared_secret_size);
+    return rc;
 }
 
 int pqc_kem_algorithm_count(void) {

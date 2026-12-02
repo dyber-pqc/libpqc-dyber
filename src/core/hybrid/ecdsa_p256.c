@@ -127,8 +127,10 @@ int ecdsa_p256_keygen(uint8_t pk[64], uint8_t sk[64])
     /* Generate random scalar in [1, n-1] */
     do {
         rc = pqc_randombytes(scalar, 32);
-        if (rc != PQC_OK)
+        if (rc != PQC_OK) {
+            pqc_memzero(scalar, sizeof(scalar));
             return (int)rc;
+        }
 
         /* Reject 0 and >= n; see ecdh_p256_keygen() for why the outcome
          * may be declassified. */
@@ -177,7 +179,18 @@ int ecdsa_p256_sign(uint8_t sig[64], const uint8_t *msg, size_t msglen,
 
     const uint8_t *d = sk;  /* Private scalar */
 
+    /* Secrets: d_fe, k_bytes, k_fe, k_inv, rd and s_fe before it is
+     * released. All are wiped at `out`, whichever way the function ends. */
     p256_fe r_fe, k_fe, d_fe, h_fe;
+    p256_fe rd, s_fe, k_inv;
+    uint8_t k_bytes[32];
+    int ret = -1;
+
+    memset(k_fe, 0, sizeof(k_fe));
+    memset(rd, 0, sizeof(rd));
+    memset(s_fe, 0, sizeof(s_fe));
+    memset(k_inv, 0, sizeof(k_inv));
+    memset(k_bytes, 0, sizeof(k_bytes));
 
     /* The private scalar must be in [1, n-1] */
     p256_scalar_frombytes(d_fe, d);
@@ -185,12 +198,11 @@ int ecdsa_p256_sign(uint8_t sig[64], const uint8_t *msg, size_t msglen,
     /* Only a malformed key fails this, and it is rejected outright. */
     PQC_CT_DECLASSIFY(&out_of_range, sizeof out_of_range);
     if (out_of_range)
-        return -1;
+        goto out;
 
     /* Generate deterministic k */
-    uint8_t k_bytes[32];
     if (rfc6979_generate_k(k_bytes, d, h) != 0)
-        return -1;
+        goto out;
 
     /* Compute R = k * G */
     p256_point R;
@@ -209,17 +221,13 @@ int ecdsa_p256_sign(uint8_t sig[64], const uint8_t *msg, size_t msglen,
     PQC_CT_DECLASSIFY(r_fe, sizeof(p256_fe));
 
     /* Check r != 0 */
-    if (p256_fe_is_zero(r_fe)) {
-        pqc_memzero(k_bytes, sizeof(k_bytes));
-        return -1;
-    }
+    if (p256_fe_is_zero(r_fe))
+        goto out;
 
     /* s = k^{-1} * (h + r*d) mod n */
     p256_scalar_frombytes(k_fe, k_bytes);
     p256_scalar_frombytes(h_fe, h);
     p256_scalar_reduce(h_fe);   /* the hash as an integer, mod n */
-
-    p256_fe rd, s_fe, k_inv;
 
     /* rd = r * d mod n */
     p256_scalar_mul(rd, r_fe, d_fe);
@@ -237,20 +245,22 @@ int ecdsa_p256_sign(uint8_t sig[64], const uint8_t *msg, size_t msglen,
     PQC_CT_DECLASSIFY(s_fe, sizeof(p256_fe));
 
     /* Check s != 0 */
-    if (p256_fe_is_zero(s_fe)) {
-        pqc_memzero(k_bytes, sizeof(k_bytes));
-        return -1;
-    }
+    if (p256_fe_is_zero(s_fe))
+        goto out;
 
     /* Encode signature: r || s, each 32 bytes big-endian */
     p256_scalar_tobytes(sig, r_fe);
     p256_scalar_tobytes(sig + 32, s_fe);
+    ret = 0;
 
+out:
     pqc_memzero(k_bytes, sizeof(k_bytes));
-    pqc_memzero(&k_fe, sizeof(k_fe));
-    pqc_memzero(&d_fe, sizeof(d_fe));
-
-    return 0;
+    pqc_memzero(k_fe, sizeof(k_fe));
+    pqc_memzero(d_fe, sizeof(d_fe));
+    pqc_memzero(k_inv, sizeof(k_inv));
+    pqc_memzero(rd, sizeof(rd));
+    pqc_memzero(s_fe, sizeof(s_fe));
+    return ret;
 }
 
 /* ------------------------------------------------------------------ */

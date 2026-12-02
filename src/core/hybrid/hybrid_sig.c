@@ -222,6 +222,8 @@ static const pqc_sig_vtable_t hybrid_mldsa65_ed25519_vtable = {
     .sign    = hybrid_mldsa65_ed25519_sign,
     .verify  = hybrid_mldsa65_ed25519_verify,
     .sign_stateful = NULL,
+    /* ML-DSA's measured stack use (docs/zeroization.md). */
+    .stack_wipe_bytes = PQC_STACK_WIPE_KIB(121),
 };
 
 /*
@@ -242,6 +244,8 @@ static const pqc_sig_vtable_t hybrid_mldsa87_p256_vtable = {
     .sign    = hybrid_mldsa87_p256_sign,
     .verify  = hybrid_mldsa87_p256_verify,
     .sign_stateful = NULL,
+    /* ML-DSA's measured stack use (docs/zeroization.md). */
+    .stack_wipe_bytes = PQC_STACK_WIPE_KIB(121),
 };
 
 /* ------------------------------------------------------------------ */

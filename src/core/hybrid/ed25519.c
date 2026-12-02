@@ -413,8 +413,10 @@ static void ge25519_scalarmult_base(ge25519 *q, const uint8_t s[32])
 int ed25519_keygen(uint8_t pk[32], uint8_t sk[32])
 {
     pqc_status_t rc = pqc_randombytes(sk, 32);
-    if (rc != PQC_OK)
+    if (rc != PQC_OK) {
+        pqc_memzero(sk, 32);
         return (int)rc;
+    }
 
     ed25519_public_key(pk, sk);
     return 0;
@@ -490,6 +492,9 @@ int ed25519_sign(uint8_t sig[64], const uint8_t *msg, size_t msglen,
     pqc_memzero(az, sizeof(az));
     pqc_memzero(nonce, sizeof(nonce));
     pqc_memzero(nonce_hash, sizeof(nonce_hash));
+    pqc_memzero(k, sizeof(k));
+    pqc_memzero(k_hash, sizeof(k_hash));
+    pqc_memzero(&hctx, sizeof(hctx));
 
     return 0;
 }

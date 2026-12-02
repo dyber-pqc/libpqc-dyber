@@ -64,4 +64,5 @@ const pqc_kem_vtable_t HQC_NS(vtable) = {
     .keygen             = hqc_level_keygen,
     .encaps             = hqc_level_encaps,
     .decaps             = hqc_level_decaps,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(HQC_STACK_KIB),
 };

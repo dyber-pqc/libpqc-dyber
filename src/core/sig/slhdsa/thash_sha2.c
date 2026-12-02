@@ -16,6 +16,7 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "pqc/common.h"
 #include "core/common/hash/sha2.h"
 #include "slhdsa.h"
 
@@ -55,6 +56,11 @@ static void sha256_tweak(uint8_t *out,
     pqc_sha256_update(&ctx, in, inlen);
     pqc_sha256_final(&ctx, hash);
     memcpy(out, hash, n);
+
+    /* in is SK.seed (PRF) or a WOTS+/FORS chain value (F): the context
+     * buffer and the digest hold secrets. */
+    pqc_memzero(&ctx, sizeof ctx);
+    pqc_memzero(hash, sizeof hash);
 }
 
 static void sha512_tweak(uint8_t *out,
@@ -76,6 +82,9 @@ static void sha512_tweak(uint8_t *out,
     pqc_sha512_update(&ctx, in, inlen);
     pqc_sha512_final(&ctx, hash);
     memcpy(out, hash, n);
+
+    pqc_memzero(&ctx, sizeof ctx);
+    pqc_memzero(hash, sizeof hash);
 }
 
 /* T_l / H / F: inblocks == 1 is F. */
@@ -153,6 +162,13 @@ void slhdsa_prf_msg_sha2(uint8_t *out,
         pqc_sha256_final(&ictx, hmac_out);
 
         memcpy(out, hmac_out, n);
+
+        /* ipad/opad are keyed with SK.prf. */
+        pqc_memzero(&ictx, sizeof ictx);
+        pqc_memzero(ipad, sizeof ipad);
+        pqc_memzero(opad, sizeof opad);
+        pqc_memzero(inner, sizeof inner);
+        pqc_memzero(hmac_out, sizeof hmac_out);
     } else {
         /* HMAC-SHA-512 */
         pqc_sha512_ctx ictx;
@@ -183,6 +199,12 @@ void slhdsa_prf_msg_sha2(uint8_t *out,
         pqc_sha512_final(&ictx, hmac_out);
 
         memcpy(out, hmac_out, n);
+
+        pqc_memzero(&ictx, sizeof ictx);
+        pqc_memzero(ipad, sizeof ipad);
+        pqc_memzero(opad, sizeof opad);
+        pqc_memzero(inner, sizeof inner);
+        pqc_memzero(hmac_out, sizeof hmac_out);
     }
 }
 

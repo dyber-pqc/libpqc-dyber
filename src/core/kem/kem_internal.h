@@ -11,6 +11,7 @@
 
 #include "pqc/common.h"
 #include "pqc/kem.h"
+#include "core/common/mem_internal.h"   /* PQC_STACK_WIPE_KIB */
 
 typedef struct {
     const char *algorithm_name;
@@ -34,6 +35,14 @@ typedef struct {
     size_t seed_size;
     pqc_status_t (*keygen_from_seed)(uint8_t *pk, uint8_t *sk,
                                      const uint8_t *seed);
+
+    /*
+     * Bytes of stack the dispatcher zeroes after keygen / encaps / decaps
+     * (pqc_stack_wipe), to overwrite the secret temporaries the algorithm
+     * left in its stack frames. 0 means PQC_STACK_WIPE_DEFAULT. Set it for
+     * an algorithm whose measured stack use is larger (docs/zeroization.md).
+     */
+    size_t stack_wipe_bytes;
 } pqc_kem_vtable_t;
 
 struct pqc_kem_s {

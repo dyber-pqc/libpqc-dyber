@@ -120,6 +120,7 @@ static int mul_kara(uint64_t *c, const uint64_t *a, const uint64_t *b,
 
     /* c_low = a0 * b0 (2*lo words), c_high = a1 * b1 (2*hi words) */
     if (mul_kara(c, a, b, lo) || mul_kara(c + 2 * lo, a + lo, b + lo, hi)) {
+        pqc_memzero(t, 4 * hi * sizeof(uint64_t));
         free(t);
         return -1;
     }
@@ -130,6 +131,7 @@ static int mul_kara(uint64_t *c, const uint64_t *a, const uint64_t *b,
         sb[i] = b[lo + i] ^ (i < lo ? b[i] : 0);
     }
     if (mul_kara(mid, sa, sb, hi)) {
+        pqc_memzero(t, 4 * hi * sizeof(uint64_t));
         free(t);
         return -1;
     }
@@ -142,6 +144,8 @@ static int mul_kara(uint64_t *c, const uint64_t *a, const uint64_t *b,
     for (i = 0; i < 2 * hi; i++)
         c[lo + i] ^= mid[i];
 
+    /* sa, sb, mid are derived from the (secret) operands. */
+    pqc_memzero(t, 4 * hi * sizeof(uint64_t));
     free(t);
     return 0;
 }
@@ -158,6 +162,8 @@ void bike_gf2x_mul(uint64_t *o, const uint64_t *a, const uint64_t *b,
     uint64_t *prod = (uint64_t *)calloc(2 * r_words + 1, sizeof(uint64_t));
 
     if (!prod || mul_kara(prod, a, b, r_words)) {
+        if (prod)                     /* may hold a partial product */
+            pqc_memzero(prod, (2 * r_words + 1) * sizeof(uint64_t));
         free(prod);
         memset(o, 0, r_words * sizeof(uint64_t));
         return;

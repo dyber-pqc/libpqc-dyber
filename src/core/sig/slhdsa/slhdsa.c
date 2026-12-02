@@ -213,11 +213,14 @@ int pqc_slhdsa_sign(uint8_t *sig, size_t *siglen,
     PQC_CT_DECLASSIFY(pk, 2 * n);
 
     /* Generate randomizer.  Use random opt_rand for hedged signing. */
-    if (pqc_randombytes(opt_rand, n) != PQC_OK)
+    if (pqc_randombytes(opt_rand, n) != PQC_OK) {
+        pqc_memzero(opt_rand, sizeof opt_rand);
         return (int)PQC_ERROR_RNG_FAILED;
+    }
 
     /* R = PRF_msg(SK.prf, opt_rand, M) */
     slhdsa_prf_msg(sig_ptr, sk_prf, opt_rand, pfx, pfxlen, msg, msglen, p);
+    pqc_memzero(opt_rand, sizeof opt_rand);
     /* sig_ptr[0..n-1] is now R, the first component of the signature.
      * With R public, the digest -- and the FORS indices, tree index and
      * leaf index taken from it -- are a function of public values only,

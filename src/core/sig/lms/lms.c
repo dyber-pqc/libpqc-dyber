@@ -61,7 +61,10 @@ static pqc_status_t lms_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
     rc = pqc_randombytes(I, PQC_LMS_I_LEN);
     if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
     rc = pqc_randombytes(seed, N);
-    if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
+    if (rc != PQC_OK) {
+        pqc_memzero(seed, N);       /* a failing RNG may write part of it */
+        return PQC_ERROR_RNG_FAILED;
+    }
 
     /* Build secret key */
     memcpy(sk + 0, I, PQC_LMS_I_LEN);       /* I */
