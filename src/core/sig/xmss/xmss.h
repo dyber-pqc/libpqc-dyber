@@ -36,6 +36,19 @@ void xmss_addr_set_key_and_mask(uint8_t addr[PQC_XMSS_ADDR_BYTES], uint32_t kam)
 uint32_t xmss_addr_get_ots(const uint8_t addr[PQC_XMSS_ADDR_BYTES]);
 
 /* ------------------------------------------------------------------ */
+/* Hash functions (wots.c), RFC 8391 Section 5.1                        */
+/* ------------------------------------------------------------------ */
+
+/* out = SHA-256(toByte(padding, 32) || key || m) */
+void xmss_core_hash(uint8_t *out, uint32_t padding,
+                    const uint8_t *key, size_t keylen,
+                    const uint8_t *m, size_t mlen);
+
+/* PRF(seed, ADRS): key and bitmask derivation */
+void xmss_prf(uint8_t *out, const uint8_t *seed,
+              const uint8_t addr[PQC_XMSS_ADDR_BYTES]);
+
+/* ------------------------------------------------------------------ */
 /* WOTS+ operations (wots.c)                                            */
 /* ------------------------------------------------------------------ */
 

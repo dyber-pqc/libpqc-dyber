@@ -10,9 +10,18 @@
  * message hash indexes a chain position.  The public key is the
  * concatenation of all chain endpoints, compressed via L-tree.
  *
- * Hash function: H(KEY || ADRS || M) using SHA-256 with:
- *   KEY = toByte(0, n) || PUB_SEED  (for PRF)
- *   or PUB_SEED for chain hashing
+ * Hash functions (RFC 8391 Section 5.1, SHA2 with n = 32, and
+ * NIST SP 800-208 Section 5.1 for PRF_keygen):
+ *
+ *   F(KEY, M)          = SHA-256(toByte(0, 32) || KEY || M)
+ *   H(KEY, M)          = SHA-256(toByte(1, 32) || KEY || M)
+ *   H_msg(KEY, M)      = SHA-256(toByte(2, 32) || KEY || M)
+ *   PRF(KEY, M)        = SHA-256(toByte(3, 32) || KEY || M)
+ *   PRF_keygen(KEY, M) = SHA-256(toByte(4, 32) || KEY || M)
+ *
+ * Versions up to 0.3.1 left out the toByte(t, 32) prefix, so their keys
+ * and signatures did not interoperate with RFC 8391.  Reported by Ying
+ * Zhang (https://neuzhangy.github.io/).
  */
 
 #include <string.h>
@@ -28,23 +37,64 @@
 #define LEN2 PQC_XMSS_WOTS_LEN2
 
 /* ------------------------------------------------------------------ */
-/* PRF: output = SHA-256(SEED || ADRS)                                  */
-/* Used to derive chain keys from the seed.                             */
+/* Core hash: SHA-256(toByte(padding, 32) || KEY || M)                  */
 /* ------------------------------------------------------------------ */
 
-static void xmss_prf(uint8_t *out, const uint8_t *seed,
-                      const uint8_t addr[PQC_XMSS_ADDR_BYTES])
+void xmss_core_hash(uint8_t *out, uint32_t padding,
+                    const uint8_t *key, size_t keylen,
+                    const uint8_t *m, size_t mlen)
 {
     pqc_sha256_ctx ctx;
+    uint8_t pad[32];
+
+    memset(pad, 0, sizeof(pad));
+    pad[28] = (uint8_t)(padding >> 24);
+    pad[29] = (uint8_t)(padding >> 16);
+    pad[30] = (uint8_t)(padding >> 8);
+    pad[31] = (uint8_t)(padding);
+
     pqc_sha256_init(&ctx);
-    pqc_sha256_update(&ctx, seed, N);
-    pqc_sha256_update(&ctx, addr, PQC_XMSS_ADDR_BYTES);
+    pqc_sha256_update(&ctx, pad, sizeof(pad));
+    pqc_sha256_update(&ctx, key, keylen);
+    pqc_sha256_update(&ctx, m, mlen);
     pqc_sha256_final(&ctx, out);
 }
 
 /* ------------------------------------------------------------------ */
-/* Randomized hash: H(PUB_SEED || ADRS || M)                           */
-/* For WOTS+ chain function F.                                          */
+/* PRF(SEED, ADRS): the per-hash keys and bitmasks (RFC 8391 Alg. 2, 7) */
+/* ------------------------------------------------------------------ */
+
+void xmss_prf(uint8_t *out, const uint8_t *seed,
+              const uint8_t addr[PQC_XMSS_ADDR_BYTES])
+{
+    xmss_core_hash(out, PQC_XMSS_HASH_PADDING_PRF, seed, N,
+                   addr, PQC_XMSS_ADDR_BYTES);
+}
+
+/* ------------------------------------------------------------------ */
+/* WOTS+ chain secret: PRF_keygen(SK_SEED, PUB_SEED || ADRS)            */
+/*                                                                      */
+/* NIST SP 800-208 Section 7.2.1 (XMSS) requires this derivation; ADRS  */
+/* is the OTS address with the chain address set and the hash address  */
+/* and keyAndMask zero.  It is also what the XMSS reference             */
+/* implementation uses, so a key generated from the same seeds matches  */
+/* other SP 800-208 implementations.                                    */
+/* ------------------------------------------------------------------ */
+
+static void xmss_wots_chain_secret(uint8_t *out, const uint8_t *sk_seed,
+                                    const uint8_t *pub_seed,
+                                    const uint8_t addr[PQC_XMSS_ADDR_BYTES])
+{
+    uint8_t buf[N + PQC_XMSS_ADDR_BYTES];
+
+    memcpy(buf, pub_seed, N);
+    memcpy(buf + N, addr, PQC_XMSS_ADDR_BYTES);
+    xmss_core_hash(out, PQC_XMSS_HASH_PADDING_PRF_KEYGEN, sk_seed, N,
+                   buf, sizeof(buf));
+}
+
+/* ------------------------------------------------------------------ */
+/* F(KEY, M XOR BM) for the WOTS+ chain function (RFC 8391 Alg. 2).     */
 /* ------------------------------------------------------------------ */
 
 static void xmss_hash_f(uint8_t *out, const uint8_t *in,
@@ -64,18 +114,14 @@ static void xmss_hash_f(uint8_t *out, const uint8_t *in,
     xmss_addr_set_key_and_mask(addr, 1);
     xmss_prf(bitmask, pub_seed, addr);
 
-    /* H(key || (in XOR bitmask)) */
+    /* F(key, in XOR bitmask) */
     {
-        pqc_sha256_ctx ctx;
         uint8_t tmp[N];
         int i;
         for (i = 0; i < N; i++) {
             tmp[i] = in[i] ^ bitmask[i];
         }
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, key, N);
-        pqc_sha256_update(&ctx, tmp, N);
-        pqc_sha256_final(&ctx, out);
+        xmss_core_hash(out, PQC_XMSS_HASH_PADDING_F, key, N, tmp, N);
     }
 }
 
@@ -165,8 +211,8 @@ void xmss_wots_keygen(uint8_t *pk, const uint8_t *seed,
          */
         xmss_addr_set_key_and_mask(addr, 0);
 
-        /* Derive chain secret key: sk[i] = PRF(seed, addr) */
-        xmss_prf(sk_chain, seed, addr);
+        /* sk[i] = PRF_keygen(SK_SEED, PUB_SEED || ADRS) */
+        xmss_wots_chain_secret(sk_chain, seed, pub_seed, addr);
 
         /* pk[i] = chain(sk[i], 0, w-1) */
         xmss_chain(pk + (size_t)i * N, sk_chain, 0, W - 1, pub_seed, addr);
@@ -197,7 +243,7 @@ void xmss_wots_sign(uint8_t *sig, const uint8_t *msg,
         /* See the note in xmss_wots_keygen. */
         xmss_addr_set_key_and_mask(addr, 0);
 
-        xmss_prf(sk_chain, seed, addr);
+        xmss_wots_chain_secret(sk_chain, seed, pub_seed, addr);
         xmss_chain(sig + (size_t)i * N, sk_chain, 0, basew[i], pub_seed, addr);
     }
 

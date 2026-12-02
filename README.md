@@ -206,8 +206,8 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | CROSS | RSDP-256-fast | 5 | 153 B | 64 B | 37,088 B |
 | LMS | SHA256-H10 | — | 56 B | 64 B | 2,644 B |
 | LMS | SHA256-H20 | — | 56 B | 64 B | 5,380 B |
-| XMSS | SHA2-10-256 | — | 64 B | 2,573 B | 2,500 B |
-| XMSS | SHA2-20-256 | — | 64 B | 2,573 B | 2,820 B |
+| XMSS | SHA2-10-256 | — | 68 B | 2,573 B | 2,500 B |
+| XMSS | SHA2-20-256 | — | 68 B | 2,573 B | 2,820 B |
 
 ---
 
@@ -221,6 +221,27 @@ cmake --build build
 ctest --test-dir build
 sudo cmake --install build
 ```
+
+### Which branch to use
+
+Build from **`main`**. It is the default branch and the only one that
+receives security fixes.
+
+- **Do not build from the `release/*` branches** (`release/0.3.0`,
+  `release/0.3.1`). They are frozen snapshots of past releases and are
+  not patched.
+- **0.3.1 and earlier have two signature verification flaws:**
+  - LMS signatures were accepted with the wrong typecodes.
+  - XMSS did not follow RFC 8391.
+
+  Both are fixed on `main`. XMSS keys made with 0.3.1 or earlier must be
+  regenerated. See the [CHANGELOG](CHANGELOG.md) for details.
+- Other branches (`fix/*`, `security/*`, `packaging/*`) exist only for
+  pull requests. Do not depend on them.
+
+To pin a known version, check out a release tag (for example `v0.3.1`)
+rather than a `release/*` branch. Note that 0.3.1 and earlier include
+the flaws listed above.
 
 ### Prebuilt binaries and container image
 

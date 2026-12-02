@@ -25,6 +25,25 @@
 #define PQC_XMSS_WOTS_SIGBYTES     (PQC_XMSS_WOTS_LEN * PQC_XMSS_SHA2_N)
 
 /* ------------------------------------------------------------------ */
+/* Domain-separation prefixes toByte(t, 32) (RFC 8391 Section 5.1;      */
+/* PRF_keygen from NIST SP 800-208 Section 5.1)                         */
+/* ------------------------------------------------------------------ */
+
+#define PQC_XMSS_HASH_PADDING_F           0
+#define PQC_XMSS_HASH_PADDING_H           1
+#define PQC_XMSS_HASH_PADDING_HASH        2   /* H_msg */
+#define PQC_XMSS_HASH_PADDING_PRF         3
+#define PQC_XMSS_HASH_PADDING_PRF_KEYGEN  4
+
+/* ------------------------------------------------------------------ */
+/* XMSS OIDs (RFC 8391 Section 8, "XMSS Signatures" registry)           */
+/* ------------------------------------------------------------------ */
+
+#define PQC_XMSS_OID_SHA2_10_256   0x00000001
+#define PQC_XMSS_OID_SHA2_16_256   0x00000002
+#define PQC_XMSS_OID_SHA2_20_256   0x00000003
+
+/* ------------------------------------------------------------------ */
 /* Hash address (ADRS) structure: 32 bytes                              */
 /* ------------------------------------------------------------------ */
 
@@ -46,18 +65,17 @@
 /* ------------------------------------------------------------------ */
 /* Key and signature sizes                                              */
 /*                                                                      */
-/* Public key: OID(4) + root(n) + SEED(n) = 4 + 32 + 32 = 68          */
-/* (some impls use 64 without OID; we use 64 to match the stub)        */
+/* Public key (RFC 8391 Section 4.1.7): OID(4) || root(n) || SEED(n)   */
+/*           = 4 + 32 + 32 = 68                                         */
 /*                                                                      */
-/* Secret key: OID(4) + idx(4) + SK_SEED(n) + SK_PRF(n) + PK_SEED(n)  */
-/*           + PK_ROOT(n) = 4 + 4 + 32*4 = 136                         */
-/* (stub uses 2573 to include cached tree state)                        */
+/* Secret key: implementation-defined layout, see xmss.c (2573 bytes,   */
+/* room reserved for cached tree state).                                */
 /*                                                                      */
 /* Signature: idx(4) + R(n) + WOTS_sig(len*n) + auth(h*n)              */
 /*          = 4 + 32 + 67*32 + h*32                                    */
 /* ------------------------------------------------------------------ */
 
-#define PQC_XMSS_SHA2_256_PUBLICKEYBYTES    64
+#define PQC_XMSS_SHA2_256_PUBLICKEYBYTES    68
 #define PQC_XMSS_SHA2_256_SECRETKEYBYTES    2573
 
 /* sig = 4 + 32 + 67*32 + h*32 = 2180 + h*32 */
