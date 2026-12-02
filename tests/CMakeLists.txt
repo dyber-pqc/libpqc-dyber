@@ -214,6 +214,20 @@ if(PQC_ENABLE_SIG_SLHDSA)
         TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
+# SubjectPublicKeyInfo / PKCS#8 key encodings and seed key generation
+# against the example keys of RFC 9935, RFC 9881 and RFC 9909
+# (tests/kat/test_kat_key_encoding.c). Labelled "kat".
+if(PQC_ENABLE_KEM_MLKEM OR PQC_ENABLE_SIG_MLDSA OR PQC_ENABLE_SIG_SLHDSA)
+    add_executable(test_kat_key_encoding kat/test_kat_key_encoding.c)
+    target_link_libraries(test_kat_key_encoding PRIVATE pqc_static)
+    target_include_directories(test_kat_key_encoding PRIVATE ${PQC_INCLUDE_DIRS})
+    add_test(NAME test_kat_key_encoding
+             COMMAND test_kat_key_encoding
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/key_encoding_rfc.txt)
+    set_tests_properties(test_kat_key_encoding PROPERTIES
+        TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
 # LMS typecode checks (RFC 8554) and XMSS against an RFC 8391 vector
 # (see tests/kat/test_kat_stateful_hbs.c). Labelled "kat".
 if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
@@ -371,7 +385,7 @@ endif()
 # build.sh builds the library and links the same sources with
 # $LIB_FUZZING_ENGINE.
 if(PQC_BUILD_FUZZERS)
-    foreach(fz fuzz_sig_verify fuzz_kem)
+    foreach(fz fuzz_sig_verify fuzz_kem fuzz_key_decode)
         add_executable(${fz} fuzz/${fz}.c)
         target_link_libraries(${fz} PRIVATE pqc_static)
         target_include_directories(${fz} PRIVATE ${PQC_INCLUDE_DIRS})

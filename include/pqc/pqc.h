@@ -15,5 +15,6 @@
 #include "pqc/kem.h"
 #include "pqc/sig.h"
 #include "pqc/hybrid.h"
+#include "pqc/encoding.h"
 
 #endif /* PQC_PQC_H */
