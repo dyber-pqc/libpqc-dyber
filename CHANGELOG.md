@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Reported by Ying Zhang (https://neuzhangy.github.io/), who tested the
-stateful hash-based signatures against RFC 8554 and RFC 8391 and supplied
-a reproduction and an RFC 8391 test vector.
+## [0.3.2] - 2026-12-02
+
+This is a security release. LMS verification now checks the typecodes
+that RFC 8554 requires it to check, and XMSS now follows RFC 8391; XMSS
+public keys grow to 68 bytes and keys from earlier releases must be
+regenerated. Thanks to Ying Zhang (https://neuzhangy.github.io/), who
+tested the stateful hash-based signatures against RFC 8554 and RFC 8391
+and supplied a reproduction and an RFC 8391 test vector.
 
 ### Security
 
@@ -48,21 +53,12 @@ a reproduction and an RFC 8391 test vector.
   offset 136), and `pqc_sig_sign_stateful()` returns
   `PQC_ERROR_INVALID_KEY` for a secret key without it rather than spend a
   one-time key on a signature that cannot verify.
-
-### Added
-
-- `test_kat_stateful_hbs` (label `kat`): LMS-SHA256-H10 must reject each
-  of seven typecode changes, and XMSS-SHA2_10_256 must verify an RFC 8391
-  vector and reproduce it byte for byte from its seeds
-  (`tests/kat/xmss_sha2_10_256_rfc8391.txt`, contributed by Ying Zhang).
-- A container image on GitHub Packages, `ghcr.io/dyber-pqc/libpqc-dyber`
-  (linux/amd64 and linux/arm64), with the shared and static libraries,
-  headers and `pqc-cli` under `/usr/local`. The release workflow publishes
-  it for each release tag, tagged with the version and `latest`; it can
-  also be run by hand for an existing tag.
-
-### Changed
-
+- README: a "Which branch to use" section. Build from `main` or a release
+  tag; the `release/*` branches are frozen and do not receive fixes.
+- CI: `test_kat_stateful_hbs` is excluded from the MemorySanitizer jobs,
+  as `test_security_audit` already is. It builds full LMS and XMSS trees
+  and exceeds its time limit under MSan. It still runs in the KAT job and
+  under AddressSanitizer and UndefinedBehaviorSanitizer.
 - README: removed claims the code does not support. There are no SIMD or
   assembly code paths (the AVX2, AVX-512, NEON, SVE and SHA-NI rows
   described code that does not exist; CPU features are detected but
@@ -79,6 +75,18 @@ a reproduction and an RFC 8391 test vector.
   `cargo add` and `dotnet add package` lines named packages that are not
   ours. The README and Python guide now install the bindings from
   `bindings/` in this repository.
+
+### Added
+
+- `test_kat_stateful_hbs` (label `kat`): LMS-SHA256-H10 must reject each
+  of seven typecode changes, and XMSS-SHA2_10_256 must verify an RFC 8391
+  vector and reproduce it byte for byte from its seeds
+  (`tests/kat/xmss_sha2_10_256_rfc8391.txt`, contributed by Ying Zhang).
+- A container image on GitHub Packages, `ghcr.io/dyber-pqc/libpqc-dyber`
+  (linux/amd64 and linux/arm64), with the shared and static libraries,
+  headers and `pqc-cli` under `/usr/local`. The release workflow publishes
+  it for each release tag, tagged with the version and `latest`; it can
+  also be run by hand for an existing tag.
 
 ## [0.3.1] - 2026-11-17
 

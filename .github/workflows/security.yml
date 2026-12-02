@@ -167,6 +167,11 @@ jobs:
         #   test_kat_bike       - 300 BIKE key generations, encapsulations
         #                         and decapsulations; exceeds 30 minutes
         #                         under MSan. Also runs in ci.yml's KAT job.
+        #   test_kat_stateful_hbs - builds a 2^10-leaf LMS tree and several
+        #                         2^10-leaf XMSS trees, the same work as
+        #                         test_security_audit; exceeds its 600 s
+        #                         limit under MSan. Also runs in ci.yml's
+        #                         KAT job.
         #   label "interop"     - OpenSSL interop signs with every SLH-DSA
         #                         parameter set; under MSan it exceeds the
         #                         timeout. It has its own job in ci.yml.
@@ -177,7 +182,7 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure --parallel "$(nproc)" \
             --timeout ${{ env.CTEST_TIMEOUT }} \
-            --exclude-regex "test_sig|test_security_audit|test_fndsa_quick|test_kat_slhdsa|test_kat_bike" \
+            --exclude-regex "test_sig|test_security_audit|test_fndsa_quick|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
             --label-exclude interop
 
   # ============================================================
