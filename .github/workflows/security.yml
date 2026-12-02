@@ -177,6 +177,12 @@ jobs:
         #                         test_security_audit; exceeds its 600 s
         #                         limit under MSan. Also runs in ci.yml's
         #                         KAT job.
+        #   test_kat_ntru*, test_kat_cross, test_kat_uov_*, test_kat_snova
+        #                       - the KATs of the vendored reference
+        #                         implementations regenerate 100-vector
+        #                         response files; at MSan's slowdown they
+        #                         exceed the limit. Also run in ci.yml's KAT
+        #                         job.
         #   label "interop"     - OpenSSL interop signs with every SLH-DSA
         #                         parameter set; under MSan it exceeds the
         #                         timeout. It has its own job in ci.yml.
@@ -187,7 +193,7 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure --parallel "$(nproc)" \
             --timeout ${{ env.CTEST_TIMEOUT }} \
-            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
+            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova" \
             --label-exclude interop
 
   # ============================================================

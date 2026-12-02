@@ -4,7 +4,8 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * and SHAKE256 is the library's (inner.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h). See ../README.md.
  */
 /*
  * Floating-point operations.
@@ -326,6 +327,23 @@ fpr_rint(fpr x)
 	return ((int64_t)m ^ -(int64_t)s) + (int64_t)s;
 }
 
+/*
+ * libpqc-dyber: an optimisation barrier. The compiler can no longer see
+ * that v is a 0/all-ones mask, so it cannot turn a masked select into a
+ * branch.
+ */
+static inline uint64_t
+fpr_value_barrier(uint64_t v)
+{
+#if defined(__GNUC__) || defined(__clang__)
+	__asm__ ("" : "+r" (v));
+#else
+	volatile uint64_t w = v;
+	v = w;
+#endif
+	return v;
+}
+
 static inline int64_t
 fpr_floor(fpr x)
 {
@@ -365,7 +383,14 @@ fpr_floor(fpr x)
 	 * a top implicit bit of value 1, not 0), but this does not matter
 	 * since this operation will clamp it down.
 	 */
-	xi ^= (xi ^ -(int64_t)t) & -(int64_t)((uint32_t)(63 - cc) >> 31);
+	/*
+	 * libpqc-dyber: the mask goes through fpr_value_barrier(); gcc -O2
+	 * otherwise compiles this select to a branch on |x| < 0.5, which
+	 * the Gaussian sampler evaluates on its secret centre.
+	 */
+	xi ^= (xi ^ -(int64_t)t)
+		& (int64_t)fpr_value_barrier(
+			-(uint64_t)((uint32_t)(63 - cc) >> 31));
 	return xi;
 }
 

@@ -28,6 +28,9 @@ changes, each marked in the file header:
   extract = squeeze.
 - `nist.c` and `api.h`, the NIST API wrapper, are replaced by `fndsa.c`
   (below).
+- `fpr.h`: `fpr_floor()`'s final mask goes through `fpr_value_barrier()`,
+  so gcc -O2 cannot compile it into a branch on secret data (see Constant
+  time). The output is unchanged; the KATs still reproduce.
 
 The later `Falcon-impl-20211101.zip` differs from the round 3 code only
 in `falcon.c`, the high-level API, which neither package's NIST wrapper
@@ -103,7 +106,7 @@ bits per coefficient), secret key `0x50 + logn | f | g | F`.
 
 FN-DSA is not in the ctgrind gate (`tests/ct/ct_gate.txt`). Run under
 `tests/ct/run_ctgrind.py` (gcc 14, -O2, x86-64), each parameter set
-reports the same 29 sites:
+reports the same 28 sites, none of them a leak of secret data:
 
 - 17 are rejection loops on secret values, which the algorithm defines
   and the reference treats as public: key generation retries until f and
@@ -119,13 +122,15 @@ reports the same 29 sites:
   (`modq_encode`).
 - 4 are validity checks on the secret key that every valid key passes
   (`trim_i8_encode`, `trim_i8_decode`, `complete_private`).
-- 1 is a real leak introduced by the compiler: `fpr_floor()` (fpr.h, line
-  368 here) is branch-free in the source, but gcc turns its final mask
-  into a conditional jump. Inlined into the Gaussian sampler, it branches
-  on the sampler's secret centre (whether its absolute value is below
-  0.5) once per sample. The vendored code is unchanged; this needs a
-  fix that keeps the compiler from producing the branch, checked again
-  under ctgrind, before FN-DSA can join the gate.
+One more site, a real leak, is fixed. `fpr_floor()` is branch-free in
+the reference source, but gcc -O2 compiled its final mask into a
+conditional jump; inlined into the Gaussian sampler, it branched once per
+sample on whether the secret centre's absolute value is below 0.5.
+`vendor_fndsa.py` now routes that mask through `fpr_value_barrier()` (an
+empty `asm` that hides the value from the optimiser; a volatile round trip
+on other compilers), and the site no longer appears. The 28 remaining
+sites need declassification annotations, or a reasoned exception list,
+before FN-DSA can join the gate.
 
 ## Updating
 

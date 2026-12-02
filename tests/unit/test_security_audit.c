@@ -824,7 +824,6 @@ static void test_experimental_gate(void)
 #ifdef PQC_ENABLE_KEM_MCELIECE
         "Classic-McEliece-348864",
 #endif
-#endif
         NULL
     };
     static const char *bad_sig[] = {

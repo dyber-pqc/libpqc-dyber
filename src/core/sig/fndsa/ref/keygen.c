@@ -4,7 +4,8 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * and SHAKE256 is the library's (inner.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h). See ../README.md.
  */
 /*
  * Falcon key pair generation.

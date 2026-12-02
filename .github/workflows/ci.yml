@@ -247,8 +247,15 @@ jobs:
             # its 30-minute limit on a runner; test_fndsa_quick runs the
             # same code under MSan, and test_kat_fndsa runs in the KAT job
             # and under ASan and UBSan.
+            # The KATs of the vendored reference implementations
+            # (test_kat_ntru, which also matches test_kat_ntruprime,
+            # test_kat_cross, test_kat_uov_*, test_kat_snova) regenerate
+            # 100-vector response files; at MSan's slowdown (about 190x
+            # Release for FN-DSA) they exceed the limit. They run in the KAT
+            # job and under ASan and UBSan, and test_kem round-trips NTRU
+            # and NTRU Prime under MSan.
             ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout 1800 \
-              --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
+              --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova" \
               --label-exclude interop
           else
             # The suites are independent; run them in parallel.

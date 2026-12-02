@@ -29,7 +29,8 @@ HEADER = ('/*\n'
           ' * Reference_Implementation/falcon512/falcon512int, which is\n'
           ' * identical to falcon1024int), MIT licence (below). Changes for\n'
           ' * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)\n'
-          ' * and SHAKE256 is the library\'s (inner.h). See ../README.md.\n'
+          ' * SHAKE256 is the library\'s (inner.h), and fpr_floor() keeps its\n'
+          ' * select branch-free under optimisation (fpr.h). See ../README.md.\n'
           ' */\n')
 
 OLD_PREFIX = '#define FALCON_PREFIX   falcon_inner\n'
@@ -76,6 +77,42 @@ typedef pqc_shake256_ctx inner_shake256_context;
 '''
 
 
+# fpr_floor(): gcc -O2 turns the final branch-free select into a conditional
+# jump on whether |x| < 0.5, and the Gaussian sampler calls it on its secret
+# centre (found by ctgrind). The mask goes through a value barrier instead.
+OLD_FLOOR_HEAD = 'static inline int64_t\nfpr_floor(fpr x)\n'
+NEW_FLOOR_HEAD = '''/*
+ * libpqc-dyber: an optimisation barrier. The compiler can no longer see
+ * that v is a 0/all-ones mask, so it cannot turn a masked select into a
+ * branch.
+ */
+static inline uint64_t
+fpr_value_barrier(uint64_t v)
+{
+#if defined(__GNUC__) || defined(__clang__)
+	__asm__ ("" : "+r" (v));
+#else
+	volatile uint64_t w = v;
+	v = w;
+#endif
+	return v;
+}
+
+static inline int64_t
+fpr_floor(fpr x)
+'''
+OLD_FLOOR_SELECT = '\txi ^= (xi ^ -(int64_t)t) & -(int64_t)((uint32_t)(63 - cc) >> 31);\n'
+NEW_FLOOR_SELECT = '''\t/*
+\t * libpqc-dyber: the mask goes through fpr_value_barrier(); gcc -O2
+\t * otherwise compiles this select to a branch on |x| < 0.5, which
+\t * the Gaussian sampler evaluates on its secret centre.
+\t */
+\txi ^= (xi ^ -(int64_t)t)
+\t\t& (int64_t)fpr_value_barrier(
+\t\t\t-(uint64_t)((uint32_t)(63 - cc) >> 31));
+'''
+
+
 def read(path):
     with open(path, encoding='utf-8') as fh:
         return fh.read().replace('\r\n', '\n')
@@ -93,6 +130,11 @@ for f in FILES:
         s = s.replace(OLD_PREFIX, NEW_PREFIX)
         assert s.count(OLD_SHAKE) == 1, 'inner.h: SHAKE256 anchor'
         s = s.replace(OLD_SHAKE, NEW_SHAKE)
+    if f == 'fpr.h':
+        assert s.count(OLD_FLOOR_HEAD) == 1, 'fpr.h: fpr_floor anchor'
+        s = s.replace(OLD_FLOOR_HEAD, NEW_FLOOR_HEAD)
+        assert s.count(OLD_FLOOR_SELECT) == 1, 'fpr.h: fpr_floor select anchor'
+        s = s.replace(OLD_FLOOR_SELECT, NEW_FLOOR_SELECT)
     with open(os.path.join(DST, f), 'w', encoding='utf-8', newline='\n') as fh:
         fh.write(HEADER + s)
 print('vendored', len(FILES), 'files into', DST)
