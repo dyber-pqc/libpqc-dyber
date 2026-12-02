@@ -1,0 +1,54 @@
+name: Packaging
+
+# Builds the package recipes in packaging/ from this tree and links
+# packaging/consumer against each result (packaging/README.md). Each job
+# runs packaging/tests/run-in-docker.sh, the same command as locally.
+#
+#   cmake     CMake install (shared+static, shared, static), CMake package
+#             and pkg-config consumers
+#   debian    dpkg-buildpackage (libpqc0, libpqc-dev, pqc-cli), autopkgtests
+#   conan     conan create, static and shared
+#   vcpkg     overlay port, x64-linux and x64-linux-dynamic
+#   homebrew  brew install --build-from-source and brew test (Linuxbrew)
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'include/**'
+      - 'packaging/**'
+      - 'VERSION'
+      - '.github/workflows/packaging.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'include/**'
+      - 'packaging/**'
+      - 'VERSION'
+      - '.github/workflows/packaging.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.recipe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: [cmake, debian, conan, vcpkg, homebrew]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build and test the recipe
+        run: sh packaging/tests/run-in-docker.sh ${{ matrix.recipe }}

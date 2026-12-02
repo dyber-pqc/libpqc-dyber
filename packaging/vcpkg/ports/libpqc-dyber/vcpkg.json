@@ -1,0 +1,23 @@
+{
+  "name": "libpqc-dyber",
+  "version": "0.4.0",
+  "description": "Post-quantum cryptography library in C11: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), HQC, BIKE, FrodoKEM, Classic McEliece, NTRU, FN-DSA, MAYO, UOV, CROSS, SNOVA, LMS, XMSS and hybrids.",
+  "homepage": "https://github.com/dyber-pqc/libpqc-dyber",
+  "license": "Apache-2.0 OR MIT",
+  "supports": "!uwp & !xbox",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ],
+  "features": {
+    "tools": {
+      "description": "Build the pqc-cli command-line tool"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+libpqc-dyber provides CMake targets:
+
+  find_package(libpqc-dyber CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE libpqc-dyber::pqc)
+
+libpqc-dyber provides pkg-config modules:
+
+  # Post-quantum cryptography library (libpqc-dyber)
+  libpqc
