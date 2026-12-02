@@ -2,12 +2,13 @@
 % Copyright (c) 2024-2026 Dyber, Inc.
 % SPDX-License-Identifier: Apache-2.0 OR MIT
 %
-% KEM (Key Encapsulation Mechanism) class.
+% KEM (Key Encapsulation Mechanism) class. Works in MATLAB and GNU Octave;
+% needs the pqc_mex MEX file (see mex/build_mex.m) on the path.
 
 classdef kem < handle
     properties (SetAccess = private)
-        Algorithm  char
-        Handle     uint64
+        Algorithm = ''
+        Handle = uint64(0)
     end
 
     properties (Dependent)
@@ -22,9 +23,8 @@ classdef kem < handle
         function obj = kem(algorithm)
             %KEM Create a KEM context for the specified algorithm.
             %   k = pqc.kem('ML-KEM-768')
-            arguments
-                algorithm char
-            end
+            %   Raises pqc:unsupported if the algorithm is not available.
+            algorithm = pqc.algorithm_name(algorithm);
             obj.Algorithm = algorithm;
             obj.Handle = pqc_mex('kem_new', algorithm);
             if obj.Handle == 0
@@ -35,7 +35,7 @@ classdef kem < handle
         function delete(obj)
             if obj.Handle ~= 0
                 pqc_mex('kem_free', obj.Handle);
-                obj.Handle = 0;
+                obj.Handle = uint64(0);
             end
         end
 
@@ -67,23 +67,16 @@ classdef kem < handle
         end
 
         function [ct, ss] = encaps(obj, pk)
-            %ENCAPS Encapsulate a shared secret with a public key.
+            %ENCAPS Encapsulate a shared secret with a public key (uint8).
             %   [ct, ss] = k.encaps(pk)
-            arguments
-                obj
-                pk uint8
-            end
             [ct, ss] = pqc_mex('kem_encaps', obj.Handle, pk);
         end
 
         function ss = decaps(obj, ct, sk)
-            %DECAPS Decapsulate a shared secret from ciphertext using secret key.
+            %DECAPS Decapsulate a shared secret from a ciphertext (uint8).
             %   ss = k.decaps(ct, sk)
-            arguments
-                obj
-                ct uint8
-                sk uint8
-            end
+            %   For ML-KEM a modified ciphertext is not an error: it yields
+            %   an unrelated secret (implicit rejection).
             ss = pqc_mex('kem_decaps', obj.Handle, ct, sk);
         end
     end

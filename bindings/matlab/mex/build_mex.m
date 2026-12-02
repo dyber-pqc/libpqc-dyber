@@ -2,44 +2,63 @@
 % Copyright (c) 2024-2026 Dyber, Inc.
 % SPDX-License-Identifier: Apache-2.0 OR MIT
 %
-% Build script for the PQC MEX gateway.
+% Build the pqc_mex gateway (MATLAB or GNU Octave) into this directory.
 %
 % Usage:
-%   cd bindings/matlab/mex
-%   build_mex
+%   build_mex                        % see the defaults below
+%   build_mex(prefix)                % libpqc installed under prefix
+%   build_mex(includeDirs, libDir)   % explicit (cell array of include dirs)
+%
+% Defaults: an in-tree CMake build in <repo>/build (headers from
+% <repo>/include plus the generated <repo>/build/include) if there is one,
+% else an installed libpqc under /usr/local.
 
-function build_mex()
-    % Paths relative to this script
-    pqc_include = fullfile('..', '..', '..', 'include');
-    pqc_lib_dir = fullfile('..', '..', '..', 'build');
+function build_mex(varargin)
+    here = fileparts(mfilename('fullpath'));
+    repo = fullfile(here, '..', '..', '..');
 
-    if ispc
-        pqc_lib = fullfile(pqc_lib_dir, 'Release', 'pqc.lib');
-        if ~exist(pqc_lib, 'file')
-            pqc_lib = fullfile(pqc_lib_dir, 'pqc.lib');
+    if nargin >= 2
+        incs = varargin{1};
+        if ischar(incs), incs = {incs}; end
+        libdir = varargin{2};
+    elseif nargin == 1
+        incs = {fullfile(varargin{1}, 'include')};
+        libdir = fullfile(varargin{1}, 'lib');
+    elseif exist(fullfile(repo, 'build', 'include', 'pqc', 'pqc_config.h'), 'file')
+        incs = {fullfile(repo, 'include'), fullfile(repo, 'build', 'include')};
+        libdir = fullfile(repo, 'build');
+        if ispc && exist(fullfile(libdir, 'Release'), 'dir')
+            libdir = fullfile(libdir, 'Release');
         end
     else
-        pqc_lib = '-lpqc';
+        incs = {'/usr/local/include'};
+        libdir = '/usr/local/lib';
     end
 
-    fprintf('Building pqc_mex...\n');
-    fprintf('  Include: %s\n', pqc_include);
-    fprintf('  Library: %s\n', pqc_lib_dir);
+    is_octave = exist('OCTAVE_VERSION', 'builtin') ~= 0;
+    src = fullfile(here, 'pqc_mex.c');
+    args = {};
+    for i = 1:numel(incs)
+        args{end + 1} = ['-I' incs{i}]; %#ok<AGROW>
+    end
+    args = [args, {['-L' libdir], '-lpqc'}];
 
-    if ispc
-        mex('-v', ...
-            ['-I' pqc_include], ...
-            ['-L' pqc_lib_dir], ...
-            '-lpqc', ...
-            'pqc_mex.c');
+    fprintf('Building pqc_mex (%s)\n', ternary(is_octave, 'Octave', 'MATLAB'));
+    fprintf('  include: %s\n', strjoin(incs, ', '));
+    fprintf('  lib:     %s\n', libdir);
+
+    if is_octave
+        mex(args{:}, src, '-o', fullfile(here, ['pqc_mex.' mexext()]));
     else
-        mex('-v', ...
-            ['-I' pqc_include], ...
-            ['-L' pqc_lib_dir], ...
-            '-lpqc', ...
-            'LDFLAGS="$LDFLAGS -Wl,-rpath,\$ORIGIN/../../../build"', ...
-            'pqc_mex.c');
+        if ~ispc
+            % Find libpqc at run time where it was found at link time.
+            args{end + 1} = ['LDFLAGS=$LDFLAGS -Wl,-rpath,' libdir];
+        end
+        mex(args{:}, '-outdir', here, src);
     end
+    fprintf('Build complete: %s\n', fullfile(here, ['pqc_mex.' mexext()]));
+end
 
-    fprintf('Build complete.\n');
+function out = ternary(c, a, b)
+    if c, out = a; else, out = b; end
 end
