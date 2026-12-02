@@ -209,9 +209,9 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | UOV | UOV-Is | 1 | 412,160 B | 348,704 B | 96 B |
 | UOV | UOV-IIIs | 3 | 1,225,440 B | 1,044,320 B | 200 B |
 | UOV | UOV-Vs | 5 | 2,869,440 B | 2,436,704 B | 260 B |
-| SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 100 B |
-| SNOVA | 25-8-3 | 3 | 1,400 B | 48 B | 164 B |
-| SNOVA | 28-17-3 | 5 | 5,872 B | 64 B | 580 B |
+| SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 248 B |
+| SNOVA | 25-8-3 | 1 | 2,320 B | 48 B | 165 B |
+| SNOVA | 28-17-3 \* | — | 22,125 B | 48 B | 219 B |
 | CROSS | RSDP-128-fast | 1 | 77 B | 32 B | 12,912 B |
 | CROSS | RSDP-192-fast | 3 | 115 B | 48 B | 23,220 B |
 | CROSS | RSDP-256-fast | 5 | 153 B | 64 B | 37,088 B |
@@ -219,6 +219,12 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | LMS | SHA256-H20 | — | 56 B | 64 B | 1,772 B |
 | XMSS | SHA2-10-256 | — | 68 B | 2,573 B | 2,500 B |
 | XMSS | SHA2-20-256 | — | 68 B | 2,573 B | 2,820 B |
+
+\* Not a SNOVA parameter set: no SNOVA release defines (v, o, l) =
+(28, 17, 3), so it has no official known-answer tests and no assessed
+security level. The name still resolves (to the round 2 reference code at
+those dimensions) so that existing callers keep working; do not use it.
+See [`src/core/sig/snova/README.md`](src/core/sig/snova/README.md).
 
 ---
 
@@ -1125,7 +1131,8 @@ vectors and interoperate with OpenSSL.
 and there is no room in the secret key for cached traversal state.
 
 FN-DSA, MAYO and SNOVA were previously listed here and have been removed —
-FN-DSA key generation fails and MAYO and SNOVA signatures do not verify.
+FN-DSA key generation fails, MAYO signatures do not verify, and SNOVA is
+still experimental (see the note under the size tables).
 
 ### Is this production-ready?
 

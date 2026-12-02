@@ -131,6 +131,17 @@ if(PQC_ENABLE_SIG_UOV)
     endforeach()
 endif()
 
+# SNOVA against the official SNOVA Round 2 KATs (see tests/kat/test_kat_snova.c).
+if(PQC_ENABLE_SIG_SNOVA)
+    add_executable(test_kat_snova kat/test_kat_snova.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_snova PRIVATE pqc_static)
+    target_include_directories(test_kat_snova PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_snova COMMAND test_kat_snova)
+    set_tests_properties(test_kat_snova PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).
 if(PQC_ENABLE_KEM_MLKEM)
     add_executable(test_kat_mlkem kat/test_kat_mlkem.c)

@@ -3,83 +3,41 @@
  * Copyright (c) 2024-2026 Dyber, Inc.
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  *
- * SNOVA parameter definitions.
+ * SNOVA key and signature sizes, as the vendored Round 2 reference
+ * computes them (ref/deriv_params.h) for an SSK build. snova.c checks at
+ * registration that every parameter set's vtable agrees with these.
  *
- * SNOVA is a non-commutative ring variant of UOV.  Variables and
- * coefficients live in the ring of l x l matrices over GF(16).
- * v = number of vinegar ring-variables, o = number of oil ring-variables.
- * n = v + o total ring-variables.
+ *   public key  16-byte seed || P22, m*o*o l x l matrices over GF(16)
+ *               packed two nibbles per byte:  16 + ceil(o^3 l^2 / 2)
+ *   secret key  16-byte public seed || 32-byte private seed:  48
+ *   signature   n l x l matrices, packed:  ceil(n l^2 / 2), then a
+ *               16-byte salt:  16 + ceil(n l^2 / 2), n = v + o
  */
 
 #ifndef PQC_SNOVA_PARAMS_H
 #define PQC_SNOVA_PARAMS_H
 
-#define PQC_SNOVA_Q   16
+#include <stddef.h>
 
-/*
- * Signature encoding: 16-byte salt followed by n ring elements, each
- * l*l GF(16) nibbles, packed two per byte.
- *
- * These sizes MUST be derived from the parameters rather than written
- * out by hand: the serialiser in snova_sign_impl computes the packed
- * length from (n, l) at runtime, and a hand-written constant that
- * disagrees with it is a heap buffer overflow in every call to sign().
- */
+#define PQC_SNOVA_PKBYTES(o, l) \
+    (16 + (((size_t)(o) * (o) * (o) * (l) * (l) + 1) / 2))
+#define PQC_SNOVA_SKBYTES 48
 #define PQC_SNOVA_SIGBYTES(n, l) \
     (16 + (((size_t)(n) * (size_t)(l) * (size_t)(l) + 1) / 2))
 
-/* ------------------------------------------------------------------ */
-/* SNOVA-24-5-4: v=24, o=5, l=4, q=16, Level 1                         */
-/* n = v + o = 29                                                       */
-/* ------------------------------------------------------------------ */
+/* SNOVA_24_5_4 (round 2, category 1) */
+#define PQC_SNOVA_24_5_4_PUBLICKEYBYTES  PQC_SNOVA_PKBYTES(5, 4)        /* 1016 */
+#define PQC_SNOVA_24_5_4_SECRETKEYBYTES  PQC_SNOVA_SKBYTES              /* 48 */
+#define PQC_SNOVA_24_5_4_SIGBYTES        PQC_SNOVA_SIGBYTES(24 + 5, 4)  /* 248 */
 
-#define PQC_SNOVA_24_5_4_V                  24
-#define PQC_SNOVA_24_5_4_O                  5
-#define PQC_SNOVA_24_5_4_N                  29
-#define PQC_SNOVA_24_5_4_L                  4
-#define PQC_SNOVA_24_5_4_PUBLICKEYBYTES     1016
-#define PQC_SNOVA_24_5_4_SECRETKEYBYTES     48
-/* 16 + ceil(29 * 4 * 4 / 2) = 16 + 232 = 248 */
-#define PQC_SNOVA_24_5_4_SIGBYTES \
-    PQC_SNOVA_SIGBYTES(PQC_SNOVA_24_5_4_N, PQC_SNOVA_24_5_4_L)
+/* SNOVA_25_8_3 (round 2, category 1) */
+#define PQC_SNOVA_25_8_3_PUBLICKEYBYTES  PQC_SNOVA_PKBYTES(8, 3)        /* 2320 */
+#define PQC_SNOVA_25_8_3_SECRETKEYBYTES  PQC_SNOVA_SKBYTES              /* 48 */
+#define PQC_SNOVA_25_8_3_SIGBYTES        PQC_SNOVA_SIGBYTES(25 + 8, 3)  /* 165 */
 
-/* ------------------------------------------------------------------ */
-/* SNOVA-25-8-3: v=25, o=8, l=3, q=16, Level 3                         */
-/* n = v + o = 33                                                       */
-/* ------------------------------------------------------------------ */
-
-#define PQC_SNOVA_25_8_3_V                  25
-#define PQC_SNOVA_25_8_3_O                  8
-#define PQC_SNOVA_25_8_3_N                  33
-#define PQC_SNOVA_25_8_3_L                  3
-#define PQC_SNOVA_25_8_3_PUBLICKEYBYTES     1400
-#define PQC_SNOVA_25_8_3_SECRETKEYBYTES     48
-/* 16 + ceil(33 * 3 * 3 / 2) = 16 + 149 = 165 */
-#define PQC_SNOVA_25_8_3_SIGBYTES \
-    PQC_SNOVA_SIGBYTES(PQC_SNOVA_25_8_3_N, PQC_SNOVA_25_8_3_L)
-
-/* ------------------------------------------------------------------ */
-/* SNOVA-28-17-3: v=28, o=17, l=3, q=16, Level 5                       */
-/* n = v + o = 45                                                       */
-/* ------------------------------------------------------------------ */
-
-#define PQC_SNOVA_28_17_3_V                 28
-#define PQC_SNOVA_28_17_3_O                 17
-#define PQC_SNOVA_28_17_3_N                 45
-#define PQC_SNOVA_28_17_3_L                 3
-#define PQC_SNOVA_28_17_3_PUBLICKEYBYTES    5872
-#define PQC_SNOVA_28_17_3_SECRETKEYBYTES    64
-/* 16 + ceil(45 * 3 * 3 / 2) = 16 + 203 = 219 */
-#define PQC_SNOVA_28_17_3_SIGBYTES \
-    PQC_SNOVA_SIGBYTES(PQC_SNOVA_28_17_3_N, PQC_SNOVA_28_17_3_L)
-
-/* ------------------------------------------------------------------ */
-/* Maximum values for static buffers                                    */
-/* ------------------------------------------------------------------ */
-
-#define PQC_SNOVA_MAX_V     28
-#define PQC_SNOVA_MAX_O     17
-#define PQC_SNOVA_MAX_N     45
-#define PQC_SNOVA_MAX_L     4
+/* (28, 17, 3): not a SNOVA parameter set; see snova_28_17_3.c */
+#define PQC_SNOVA_28_17_3_PUBLICKEYBYTES PQC_SNOVA_PKBYTES(17, 3)       /* 22125 */
+#define PQC_SNOVA_28_17_3_SECRETKEYBYTES PQC_SNOVA_SKBYTES              /* 48 */
+#define PQC_SNOVA_28_17_3_SIGBYTES       PQC_SNOVA_SIGBYTES(28 + 17, 3) /* 219 */
 
 #endif /* PQC_SNOVA_PARAMS_H */

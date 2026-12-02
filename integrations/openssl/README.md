@@ -30,12 +30,16 @@ in any application that uses OpenSSL, including TLS 1.3 hybrid key exchange.
 | SPHINCS+ (12 variants) | 1 / 3 / 5 | Legacy names |
 | MAYO-1 / 2 / 3 / 5 | 1 / 1 / 3 / 5 | NIST Additional |
 | UOV-Is / IIIs / Vs | 1 / 3 / 5 | NIST Additional |
-| SNOVA (3 variants) | 1 / 3 / 5 | NIST Additional |
+| SNOVA-24-5-4 / 25-8-3 / 28-17-3 | 1 / 1 / none¹ | NIST Additional (round 2) |
 | CROSS (6 variants) | 1 / 3 / 5 | NIST Additional |
 | LMS (4 variants) | 1 | Stateful HBS |
 | XMSS (3 variants) | 1 | Stateful HBS |
 | ML-DSA-65+Ed25519 | 3 | Hybrid |
 | ML-DSA-87+P256 | 5 | Hybrid |
+
+¹ SNOVA-28-17-3 is not a SNOVA parameter set and its security level has
+not been assessed; see `src/core/sig/snova/README.md`. The provider
+reports 128 bits for it as a placeholder.
 
 ### TLS 1.3 Named Groups
 

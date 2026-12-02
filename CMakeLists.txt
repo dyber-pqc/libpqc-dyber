@@ -216,8 +216,9 @@ endif()
 if(PQC_ENABLE_SIG_SNOVA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/snova/snova.c
-        src/core/sig/snova/ring.c
-        src/core/sig/snova/matrix.c
+        src/core/sig/snova/snova_24_5_4.c
+        src/core/sig/snova/snova_25_8_3.c
+        src/core/sig/snova/snova_28_17_3.c
     )
 endif()
 if(PQC_ENABLE_SIG_CROSS)
