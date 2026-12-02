@@ -1,0 +1,7 @@
+# Created by scripts/vendor-libpqc.js on npm pack
+libpqc/
+# cmake-js output
+build/
+node_modules/
+*.tgz
+package-lock.json
