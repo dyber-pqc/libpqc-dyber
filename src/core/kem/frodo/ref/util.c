@@ -21,6 +21,7 @@
 
 #include <string.h>
 #include "frodo_macrify.h"
+#include "core/common/ct_barrier.h"
 
 #define min(x, y) (((x) < (y)) ? (x) : (y))
 
@@ -141,8 +142,10 @@ void ct_select(uint8_t *r, const uint8_t *a, const uint8_t *b, size_t len, int8_
 { // Select one of the two input arrays to be moved to r
   // If (selector == 0) then load r with a, else if (selector == -1) load r with b
 
+    uint8_t mask = (uint8_t)pqc_ct_barrier_u32((uint8_t)selector);
+
     for (size_t i = 0; i < len; i++) {
-        r[i] = (~selector & a[i]) | (selector & b[i]);
+        r[i] = (uint8_t)((~mask & a[i]) | (mask & b[i]));
     }
 }
 

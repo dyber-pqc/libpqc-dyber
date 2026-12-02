@@ -42,6 +42,11 @@ AES-NI or OpenSSL). Changes, each listed in the file header:
   secret key. `seed_A` is part of the public key, but ctgrind treats every
   RNG byte as secret, and the AES key schedule's S-box lookups on it would
   otherwise be reported for the AES variants.
+- `util.c`'s `ct_select` masks through a value barrier
+  (`core/common/ct_barrier.h`). Its selector comes from `ct_verify`, so
+  once both are inlined the compiler knows it is 0 or -1, and clang -O2
+  turned the masked select into a load from `a` or `b` chosen by the
+  selector: a secret-dependent address in decapsulation.
 
 `frodo640aes.c` ... `frodo1344shake.c` each compile the whole of `ref/` as
 one translation unit for one parameter set (`frodo_variant.inc`) and export

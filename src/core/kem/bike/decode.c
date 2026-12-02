@@ -305,7 +305,7 @@ static void bf_masked_iter(bgf_t *st, uint64_t (*mask)[BIKE_MAX_R_WORDS],
 /* Public entry point                                                   */
 /* ------------------------------------------------------------------ */
 
-int bike_decode_ct(uint64_t *e0, uint64_t *e1,
+int bike_decode_ct(uint64_t *e0, uint64_t *e1, uint64_t *ok_mask,
                    const uint64_t *c0,
                    const uint64_t *h0, const uint64_t *h1,
                    const bike_params_t *params)
@@ -313,7 +313,6 @@ int bike_decode_ct(uint64_t *e0, uint64_t *e1,
     bgf_t *st = (bgf_t *)calloc(1, sizeof(bgf_t));
     uint32_t it, i, T, tmask;
     uint64_t nz = 0;
-    int ok;
 
     if (!st)
         return -1;
@@ -346,11 +345,12 @@ int bike_decode_ct(uint64_t *e0, uint64_t *e1,
     residual(st);
     for (i = 0; i < st->r_words; i++)
         nz |= st->res[i];
-    ok = (int)(((nz | (0 - nz)) >> 63) ^ 1);     /* 1 if nz == 0 */
+    /* All ones if nz == 0. */
+    *ok_mask = pqc_ct_barrier_u64(((nz | (0 - nz)) >> 63) ^ 1) * ~(uint64_t)0;
 
     memcpy(e0, st->e[0], st->r_words * sizeof(uint64_t));
     memcpy(e1, st->e[1], st->r_words * sizeof(uint64_t));
     pqc_memzero(st, sizeof(bgf_t));
     free(st);
-    return ok;
+    return 0;
 }

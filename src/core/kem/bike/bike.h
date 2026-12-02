@@ -44,10 +44,14 @@ void bike_gf2x_mod(uint64_t *a, uint32_t r);
  * time. Computes the syndrome s = c0 * h0 and decodes it with the secret
  * key (h0, h1), writing the error vector halves to e0, e1 (r bits each).
  *
- * Returns 1 if the decoded error explains the syndrome, 0 if not, and -1
- * only if memory allocation fails. The 0/1 result is secret: combine it
- * with masks, never branch on it. */
-int bike_decode_ct(uint64_t *e0, uint64_t *e1,
+ * *ok_mask is set to all ones if the decoded error explains the syndrome
+ * and to 0 if not. That outcome is secret: combine the mask with data,
+ * never branch on it. It is kept apart from the return value, which is
+ * public, so that a compiler cannot turn a test of the return value into
+ * a branch on the decoding outcome.
+ *
+ * Returns 0, or -1 if memory allocation fails. */
+int bike_decode_ct(uint64_t *e0, uint64_t *e1, uint64_t *ok_mask,
                    const uint64_t *c0,
                    const uint64_t *h0, const uint64_t *h1,
                    const bike_params_t *params);

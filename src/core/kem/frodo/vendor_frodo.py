@@ -123,6 +123,28 @@ def patch(name, s):
                 '    for (size_t i = 0; i < PARAMS_N * PARAMS_NBAR; i++) {\n'
                 '        S[i] = (uint16_t)', 1, name)
 
+    if name == 'util.c':
+        s = sub(s, '#include "frodo_macrify.h"
+',
+                '#include "frodo_macrify.h"
+#include "core/common/ct_barrier.h"
+', 1, name)
+        # ct_select's selector comes from ct_verify, so after inlining the
+        # compiler knows it is 0 or -1 and clang -O2 turns the masked select
+        # into a load from a or b chosen by the selector: a secret-dependent
+        # address in decapsulation. A value barrier hides the range.
+        s = sub(s, '    for (size_t i = 0; i < len; i++) {
+'
+                   '        r[i] = (~selector & a[i]) | (selector & b[i]);
+',
+                '    uint8_t mask = (uint8_t)pqc_ct_barrier_u32((uint8_t)selector);
+
+'
+                '    for (size_t i = 0; i < len; i++) {
+'
+                '        r[i] = (uint8_t)((~mask & a[i]) | (mask & b[i]));
+', 1, name)
+
     if name.startswith('efrodo') and name.endswith('.c'):
         s = resub(s, r'\nuint16_t CDF_TABLE\[', '\nstatic const uint16_t CDF_TABLE[', 1, name)
         s = resub(s, r'\nuint16_t CDF_TABLE_LEN = ', '\nstatic const uint16_t CDF_TABLE_LEN = ', 1, name)
