@@ -41,8 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sizes, header bytes and the encoding rules the KATs do not exercise
   (trailing bytes, a public-key coefficient >= q, wrong header bytes). It
   was registered as an expected failure. It now runs under
-  MemorySanitizer too; `test_kat_fndsa` is too slow for MSan and is
-  excluded there, as `test_kat_bike` is. The fuzzers now generate FN-DSA
+  MemorySanitizer too; `test_kat_fndsa` (22 minutes under MSan, close to
+  its time limit) is excluded there, as `test_kat_bike` is. The fuzzers now generate FN-DSA
   keys and signatures, and the benchmarks include FN-DSA.
 
 ### Added

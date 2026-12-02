@@ -32,8 +32,7 @@ set_tests_properties(test_integration PROPERTIES TIMEOUT 30)
 
 # FN-DSA round trip and encoding checks; tests/kat/test_kat_fndsa.c checks
 # the official KATs. Under 1 s normally, about a minute under MSan with
-# origin tracking, which is the only sanitizer test_kat_fndsa is too slow
-# for.
+# origin tracking, where test_kat_fndsa takes over 20 minutes.
 add_executable(test_fndsa_quick unit/test_fndsa_quick.c)
 target_link_libraries(test_fndsa_quick PRIVATE pqc_static)
 target_include_directories(test_fndsa_quick PRIVATE ${PQC_INCLUDE_DIRS})

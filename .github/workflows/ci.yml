@@ -239,7 +239,8 @@ jobs:
             # test_security_audit; it exceeds its 600 s limit under MSan and
             # runs in the KAT job and under ASan and UBSan.
             # test_kat_fndsa (200 FN-DSA key generations and signatures)
-            # also exceeds the timeout under MSan; test_fndsa_quick runs the
+            # takes 22 minutes under MSan on a fast desktop, too close to
+            # its 30-minute limit on a runner; test_fndsa_quick runs the
             # same code under MSan, and test_kat_fndsa runs in the KAT job
             # and under ASan and UBSan.
             ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout 1800 \
