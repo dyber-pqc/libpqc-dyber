@@ -16,6 +16,16 @@ target_include_directories(test_sig PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_sig COMMAND test_sig)
 set_tests_properties(test_sig PROPERTIES TIMEOUT 1800)
 
+# Pre-hash signing and ML-DSA external mu: domain separation and argument
+# handling (the ACVP vectors are in test_kat_mldsa / test_kat_slhdsa).
+add_executable(test_sig_prehash unit/test_sig_prehash.c)
+target_link_libraries(test_sig_prehash PRIVATE pqc_static)
+target_include_directories(test_sig_prehash PRIVATE
+    ${PQC_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+add_test(NAME test_sig_prehash COMMAND test_sig_prehash)
+set_tests_properties(test_sig_prehash PROPERTIES TIMEOUT 600)
+
 # Concurrent first use of the algorithm registries (src/core/common/once.h).
 add_executable(test_registry_threads unit/test_registry_threads.c)
 target_link_libraries(test_registry_threads PRIVATE pqc_static)
@@ -73,6 +83,23 @@ if(PQC_ENABLE_KEM_HQC)
         ${CMAKE_CURRENT_SOURCE_DIR}/../src)
     add_test(NAME test_kat_hqc COMMAND test_kat_hqc)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# FrodoKEM against the official round 3 (eFrodoKEM v1.0) KATs
+# (see tests/kat/test_kat_frodo.c). One test per parameter set, so they
+# run in parallel and each has its own time limit.
+if(PQC_ENABLE_KEM_FRODO)
+    add_executable(test_kat_frodo kat/test_kat_frodo.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_frodo PRIVATE pqc_static)
+    target_include_directories(test_kat_frodo PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    foreach(set 640-AES 640-SHAKE 976-AES 976-SHAKE 1344-AES 1344-SHAKE)
+        add_test(NAME test_kat_frodo_${set}
+                 COMMAND test_kat_frodo FrodoKEM-${set})
+        set_tests_properties(test_kat_frodo_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat)
+    endforeach()
 endif()
 
 # Streamlined NTRU Prime against the official NIST round-3 KATs
@@ -223,8 +250,9 @@ if(PQC_ENABLE_KEM_MLKEM OR PQC_ENABLE_SIG_MLDSA)
         TIMEOUT 1200 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 if(PQC_ENABLE_SIG_SLHDSA)
-    # One signing vector per parameter set here: all 168 take minutes even
-    # optimised. The CI known-answer job runs the full set (ci.yml).
+    # One signing vector per parameter set here (one pure, one pre-hash):
+    # all 456 take minutes even optimised. The CI known-answer job runs
+    # the full set (ci.yml).
     add_test(NAME test_kat_slhdsa
              COMMAND test_kat_sig_acvp --sample 1
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/slhdsa_acvp.txt)

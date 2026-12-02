@@ -255,13 +255,13 @@ jobs:
             # The KATs of the vendored reference implementations
             # (test_kat_ntru, which also matches test_kat_ntruprime,
             # test_kat_cross, test_kat_uov_*, test_kat_snova,
-            # test_kat_mceliece_*, test_kat_mayo) regenerate
+            # test_kat_mceliece_*, test_kat_mayo, test_kat_frodo_*) regenerate
             # 100-vector response files; at MSan's slowdown (about 190x
             # Release for FN-DSA) they exceed the limit. They run in the KAT
-            # job and under ASan and UBSan, and test_kem round-trips NTRU
-            # and NTRU Prime under MSan.
+            # job and under ASan and UBSan, and test_kem round-trips NTRU,
+            # NTRU Prime and FrodoKEM under MSan.
             ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout 1800 \
-              --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova|test_kat_mceliece|test_kat_mayo" \
+              --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova|test_kat_mceliece|test_kat_mayo|test_kat_frodo" \
               --label-exclude interop
           else
             # The suites are independent; run them in parallel.

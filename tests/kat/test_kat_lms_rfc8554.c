@@ -21,10 +21,14 @@
  * valid signature with LM-OTS W4, which this library does not implement:
  * LMS-SHA256-H10 must reject it rather than read it as a W8 signature.
  *
- * Test Case 2 also gives the second tree's SEED and I. They are not used:
- * this library derives each leaf's LM-OTS key from H(I || q || SEED) rather
- * than directly from SEED as in RFC 8554 Appendix A (which is optional), so
- * its public key for that SEED and I differs from the RFC's.
+ * Test Case 2 also gives the second tree's SEED and I, generated with the
+ * key derivation of RFC 8554 Appendix A, which this library uses. Key
+ * generation and signing are checked against them through the internal
+ * height-5 path: hss_compute_root() must reproduce the second tree's
+ * public key (the one embedded in the HSS signature), and
+ * lms_sign_stateful_impl() at leaf q = 4 must reproduce the second tree's
+ * signature of the message byte for byte (the LM-OTS randomizer C is
+ * derived from SEED as in the RFC's reference code; see lmots.c).
  *
  * Exits 77 (skipped) if the vector file is missing.
  */
@@ -212,6 +216,46 @@ static void test_case_2(const char *path, const PQC_SIG *h10)
 
     check(h5_ok(msg.data, msg.len, h.sig1, h.sig1_len, h.pub1),
           "second tree's signature of the message verifies");
+
+    /* Key generation and signing from the second tree's SEED and I. */
+    {
+        blob_t seed = {0}, I = {0};
+        uint8_t root[32], sk[64], *s = NULL;
+        size_t slen = 0;
+        uint32_t q;
+
+        if (load(path, "tc2_level2_seed", &seed) || seed.len != 32 ||
+            load(path, "tc2_level2_i", &I) || I.len != 16) {
+            check(0, "load Test Case 2 second-level SEED and I");
+            free(seed.data); free(I.data);
+            goto out;
+        }
+
+        check(memcmp(h.pub1 + 8, I.data, 16) == 0 &&
+              be32(h.pub1) == PQC_LMS_SHA256_M32_H5 &&
+              be32(h.pub1 + 4) == PQC_LMOTS_SHA256_N32_W8,
+              "second tree's public key is H5/W8 with the listed I");
+        check(hss_compute_root(root, I.data, seed.data, 5) == 0 &&
+              memcmp(root, h.pub1 + 24, 32) == 0,
+              "key generation from SEED and I reproduces the second "
+              "tree's public key (RFC 8554 Appendix A)");
+
+        /* sk: I || SEED || q || LMS type || LM-OTS type || h (lms.c) */
+        q = be32(h.sig1);
+        memcpy(sk, I.data, 16);
+        memcpy(sk + 16, seed.data, 32);
+        sk[48] = (uint8_t)(q >> 24); sk[49] = (uint8_t)(q >> 16);
+        sk[50] = (uint8_t)(q >> 8);  sk[51] = (uint8_t)q;
+        memcpy(sk + 52, "\x00\x00\x00\x05\x00\x00\x00\x04\x00\x00\x00\x05", 12);
+        s = malloc(h.sig1_len);
+        check(q == 4 && s != NULL &&
+              lms_sign_stateful_impl(s, &slen, msg.data, msg.len, sk, 5,
+                                     PQC_LMS_SHA256_M32_H5) == PQC_OK &&
+              slen == h.sig1_len && memcmp(s, h.sig1, slen) == 0,
+              "signing at leaf 4 reproduces the second tree's signature");
+        check(be32(sk + 48) == q + 1, "signing advanced q in the secret key");
+        free(s); free(seed.data); free(I.data);
+    }
 
     if (h10)
         check(pqc_sig_verify(h10, h.pub1, LMS_PK_LEN, h.sig0, h.sig0_len,

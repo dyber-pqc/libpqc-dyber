@@ -171,6 +171,34 @@ pqc_status_t pqc_mldsa_verify_mu(const pqc_mldsa_params_t *params,
                                   const uint8_t *pk);
 
 /**
+ * HashML-DSA.Sign / HashML-DSA.Verify (FIPS 204 Algorithms 4 and 5).
+ * oid_ph is DER(OID of PH) || PH(M); the message representative is
+ * computed from M' = 0x01 || |ctx| || ctx || oid_ph.
+ */
+pqc_status_t pqc_mldsa_sign_prehash(const pqc_mldsa_params_t *params,
+                                     uint8_t *sig, size_t *siglen,
+                                     const uint8_t *oid_ph, size_t oid_ph_len,
+                                     const uint8_t *ctx, size_t ctxlen,
+                                     const uint8_t *sk);
+
+pqc_status_t pqc_mldsa_verify_prehash(const pqc_mldsa_params_t *params,
+                                       const uint8_t *oid_ph, size_t oid_ph_len,
+                                       const uint8_t *ctx, size_t ctxlen,
+                                       const uint8_t *sig, size_t siglen,
+                                       const uint8_t *pk);
+
+/**
+ * External mu: mu = H(H(pk, 64) || M', 64) for pure ML-DSA, and
+ * ML-DSA.Sign_internal / Verify_internal from that mu on (FIPS 204
+ * Algorithms 7 and 8 with step 6 done by the caller).
+ */
+pqc_status_t pqc_mldsa_compute_mu(const pqc_mldsa_params_t *params,
+                                   uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                   const uint8_t *msg, size_t msglen,
+                                   const uint8_t *ctx, size_t ctxlen,
+                                   const uint8_t *pk);
+
+/**
  * Register all ML-DSA variants with the signature vtable system.
  * Called during pqc_init().
  *

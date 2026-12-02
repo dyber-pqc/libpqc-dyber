@@ -59,6 +59,12 @@ void pqc_sha3_512(uint8_t out[PQC_SHA3_512_BYTES],
 void pqc_sha3_384(uint8_t out[PQC_SHA3_384_BYTES],
                    const uint8_t *in, size_t inlen);
 
+/* SHA3-224 (FIPS 202). A HashML-DSA / HashSLH-DSA pre-hash function. */
+#define PQC_SHA3_224_BYTES  28
+#define PQC_SHA3_224_RATE   144   /* (1600 - 2*224) / 8 = 144 */
+void pqc_sha3_224(uint8_t out[PQC_SHA3_224_BYTES],
+                   const uint8_t *in, size_t inlen);
+
 /* ================================================================= */
 /*  One-shot SHAKE                                                     */
 /* ================================================================= */

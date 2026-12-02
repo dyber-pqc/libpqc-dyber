@@ -14,6 +14,10 @@
  *   where r is the node number in the full binary tree: the leaf for
  *   index i is node 2^h + i, and the root is node 1.
  *
+ * Each leaf's LM-OTS private key comes directly from the tree's SEED as
+ * in RFC 8554 Appendix A (see lmots.c), so a key pair is determined by
+ * (I, SEED) exactly as in the RFC's test cases and NIST's ACVP LMS keyGen.
+ *
  * The same traversal yields the authentication path for a chosen leaf,
  * so signing and key generation share one implementation.  The path
  * MUST come from this tree -- deriving it from the secret seed would
@@ -44,25 +48,6 @@
 #define HSS_MAX_COMPUTABLE_H  15
 
 /* ------------------------------------------------------------------ */
-/* Derive the per-leaf LM-OTS seed.                                     */
-/* Must match the derivation used by lms_sign_stateful_impl.            */
-/* ------------------------------------------------------------------ */
-
-static void hss_leaf_seed(uint8_t *out, const uint8_t *I,
-                          const uint8_t *seed, uint32_t leaf)
-{
-    pqc_sha256_ctx ctx;
-    uint8_t buf[4];
-
-    pqc_sha256_init(&ctx);
-    pqc_sha256_update(&ctx, I, PQC_LMS_I_LEN);
-    lms_store_u32(buf, leaf);
-    pqc_sha256_update(&ctx, buf, 4);
-    pqc_sha256_update(&ctx, seed, N);
-    pqc_sha256_final(&ctx, out);
-}
-
-/* ------------------------------------------------------------------ */
 /* Compute the LMS Merkle tree root and, optionally, the               */
 /* authentication path for one leaf.                                    */
 /*                                                                      */
@@ -70,7 +55,7 @@ static void hss_leaf_seed(uint8_t *out, const uint8_t *I,
 /* auth_path: h * 32-byte output, or NULL.  Entry l is the sibling of   */
 /*            the target's ancestor at height l.                        */
 /* I:         16-byte tree identifier.                                  */
-/* seed:      32-byte master seed for deriving OTS keys.                */
+/* seed:      the tree's 32-byte SEED (RFC 8554 Appendix A).            */
 /* h:         tree height.                                              */
 /* target:    leaf index the auth path is for (ignored if auth_path is  */
 /*            NULL).                                                    */
@@ -105,13 +90,11 @@ int hss_compute_root_and_path(uint8_t *root, uint8_t *auth_path,
 
     /* Leaf[i] = H(I || u32(2^h + i) || D_LEAF || OTS_PK[i]) */
     for (i = 0; i < num_leaves; i++) {
-        uint8_t leaf_seed[N];
         uint8_t ots_pk[N];
         pqc_sha256_ctx ctx;
         uint8_t buf[4];
 
-        hss_leaf_seed(leaf_seed, I, seed, i);
-        lmots_keygen(ots_pk, I, i, leaf_seed);
+        lmots_keygen(ots_pk, I, i, seed);
 
         pqc_sha256_init(&ctx);
         pqc_sha256_update(&ctx, I, PQC_LMS_I_LEN);
@@ -122,8 +105,6 @@ int hss_compute_root_and_path(uint8_t *root, uint8_t *auth_path,
         pqc_sha256_update(&ctx, buf, 2);
         pqc_sha256_update(&ctx, ots_pk, N);
         pqc_sha256_final(&ctx, current + (size_t)i * N);
-
-        pqc_memzero(leaf_seed, N);
     }
 
     /*

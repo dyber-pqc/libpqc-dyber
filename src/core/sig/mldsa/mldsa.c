@@ -31,6 +31,8 @@
 #include <string.h>
 
 #include "pqc/common.h"
+#include "pqc/rand.h"
+#include "core/common/hash/sha3.h"
 #include "core/common/mem_internal.h"
 #include "core/sig/sig_internal.h"
 #include "core/sig/mldsa/mldsa.h"
@@ -405,6 +407,153 @@ DEFINE_MLDSA_OPS(65)
 DEFINE_MLDSA_OPS(87)
 
 /* ================================================================= */
+/*  HashML-DSA and external mu                                         */
+/* ================================================================= */
+
+/*
+ * mu = H(tr || domain || IntegerToBytes(|ctx|, 1) || ctx || msg, 64)
+ * (FIPS 204 Algorithm 7 step 6, with M' formatted as in Algorithms 2
+ * and 4). domain is 0x00 for pure ML-DSA and 0x01 for HashML-DSA, whose
+ * msg is OID || PH(M). Callers have checked ctxlen <= 255.
+ */
+static void mldsa_compute_mu(uint8_t mu[PQC_MLDSA_CRHBYTES],
+                             const uint8_t tr[PQC_MLDSA_TRBYTES],
+                             uint8_t domain,
+                             const uint8_t *ctx, size_t ctxlen,
+                             const uint8_t *msg, size_t msglen)
+{
+    pqc_shake256_ctx state;
+    uint8_t prefix[2];
+
+    prefix[0] = domain;
+    prefix[1] = (uint8_t)ctxlen;
+
+    pqc_shake256_init(&state);
+    pqc_shake256_absorb(&state, tr, PQC_MLDSA_TRBYTES);
+    pqc_shake256_absorb(&state, prefix, sizeof prefix);
+    if (ctxlen)
+        pqc_shake256_absorb(&state, ctx, ctxlen);
+    pqc_shake256_absorb(&state, msg, msglen);
+    pqc_shake256_finalize(&state);
+    pqc_shake256_squeeze(&state, mu, PQC_MLDSA_CRHBYTES);
+}
+
+/* External mu for pure ML-DSA: mu from pk, M and ctx. */
+pqc_status_t pqc_mldsa_compute_mu(const pqc_mldsa_params_t *params,
+                                   uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                   const uint8_t *msg, size_t msglen,
+                                   const uint8_t *ctx, size_t ctxlen,
+                                   const uint8_t *pk)
+{
+    uint8_t tr[PQC_MLDSA_TRBYTES];
+
+    if (!params || !mu || !msg || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_INVALID_ARGUMENT;
+    /* tr = H(pk, 64) (FIPS 204 Algorithm 8 step 6), then step 7. */
+    pqc_shake256(tr, PQC_MLDSA_TRBYTES, pk, params->pk_bytes);
+    mldsa_compute_mu(mu, tr, 0x00, ctx, ctxlen, msg, msglen);
+    return PQC_OK;
+}
+
+/* The HashML-DSA prefix 0x01 || |ctx| || ctx, written to buf; its length. */
+static size_t mldsa_prehash_prefix(uint8_t buf[2 + PQC_MLDSA_MAX_CTX_BYTES],
+                                   const uint8_t *ctx, size_t ctxlen)
+{
+    buf[0] = 0x01;
+    buf[1] = (uint8_t)ctxlen;
+    if (ctxlen)
+        memcpy(buf + 2, ctx, ctxlen);
+    return 2 + ctxlen;
+}
+
+/*
+ * HashML-DSA.Sign (FIPS 204 Algorithm 4), hedged: Sign_internal on
+ * M' = 0x01 || |ctx| || ctx || OID || PH(M), where oid_ph = OID || PH(M).
+ * rnd is drawn from the library RNG, as pure signing does.
+ */
+pqc_status_t pqc_mldsa_sign_prehash(const pqc_mldsa_params_t *params,
+                                     uint8_t *sig, size_t *siglen,
+                                     const uint8_t *oid_ph, size_t oid_ph_len,
+                                     const uint8_t *ctx, size_t ctxlen,
+                                     const uint8_t *sk)
+{
+    uint8_t prefix[2 + PQC_MLDSA_MAX_CTX_BYTES];
+    uint8_t rnd[PQC_MLDSA_RNDBYTES];
+    size_t plen;
+    pqc_status_t rc;
+
+    if (!params || !sig || !siglen || !oid_ph || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    plen = mldsa_prehash_prefix(prefix, ctx, ctxlen);
+    rc = pqc_randombytes(rnd, sizeof rnd);
+    if (rc == PQC_OK)
+        rc = pqc_mldsa_sign_internal(params, sig, siglen, oid_ph, oid_ph_len,
+                                     prefix, plen, rnd, sk);
+    pqc_memzero(rnd, sizeof rnd);
+    return rc;
+}
+
+/* HashML-DSA.Verify (FIPS 204 Algorithm 5). */
+pqc_status_t pqc_mldsa_verify_prehash(const pqc_mldsa_params_t *params,
+                                       const uint8_t *oid_ph, size_t oid_ph_len,
+                                       const uint8_t *ctx, size_t ctxlen,
+                                       const uint8_t *sig, size_t siglen,
+                                       const uint8_t *pk)
+{
+    uint8_t prefix[2 + PQC_MLDSA_MAX_CTX_BYTES];
+    size_t plen;
+
+    if (!params || !oid_ph || !sig || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_VERIFICATION_FAILED;
+
+    plen = mldsa_prehash_prefix(prefix, ctx, ctxlen);
+    return pqc_mldsa_verify_internal(params, oid_ph, oid_ph_len, prefix, plen,
+                                     sig, siglen, pk);
+}
+
+/* HashML-DSA and external mu, for each parameter set's vtable. */
+#define MLDSA_EXTRA_OPS(name, params)                                        \
+static pqc_status_t name##_sign_prehash(uint8_t *sig, size_t *siglen,       \
+        const uint8_t *oid_ph, size_t oid_ph_len,                            \
+        const uint8_t *ctx, size_t ctxlen, const uint8_t *sk)                \
+{ return pqc_mldsa_sign_prehash(params, sig, siglen, oid_ph, oid_ph_len,     \
+                                ctx, ctxlen, sk); }                          \
+static pqc_status_t name##_verify_prehash(                                   \
+        const uint8_t *oid_ph, size_t oid_ph_len,                            \
+        const uint8_t *ctx, size_t ctxlen,                                   \
+        const uint8_t *sig, size_t siglen, const uint8_t *pk)                \
+{ return pqc_mldsa_verify_prehash(params, oid_ph, oid_ph_len, ctx, ctxlen,   \
+                                  sig, siglen, pk); }                        \
+static pqc_status_t name##_compute_mu(uint8_t *mu,                           \
+        const uint8_t *msg, size_t msglen,                                   \
+        const uint8_t *ctx, size_t ctxlen, const uint8_t *pk)                \
+{ return pqc_mldsa_compute_mu(params, mu, msg, msglen, ctx, ctxlen, pk); }   \
+static pqc_status_t name##_sign_mu(uint8_t *sig, size_t *siglen,             \
+        const uint8_t *mu, const uint8_t *sk)                                \
+{ return pqc_mldsa_sign_mu(params, sig, siglen, mu, NULL, sk); }             \
+static pqc_status_t name##_verify_mu(const uint8_t *mu,                      \
+        const uint8_t *sig, size_t siglen, const uint8_t *pk)                \
+{ return pqc_mldsa_verify_mu(params, mu, sig, siglen, pk); }
+
+MLDSA_EXTRA_OPS(mldsa44, &PQC_MLDSA_44)
+MLDSA_EXTRA_OPS(mldsa65, &PQC_MLDSA_65)
+MLDSA_EXTRA_OPS(mldsa87, &PQC_MLDSA_87)
+
+#define MLDSA_EXTRA_VTABLE(name)                     \
+        .sign_prehash       = name##_sign_prehash,   \
+        .verify_prehash     = name##_verify_prehash, \
+        .compute_mu         = name##_compute_mu,     \
+        .sign_mu            = name##_sign_mu,        \
+        .verify_mu          = name##_verify_mu
+
+/* ================================================================= */
 /*  Registration                                                       */
 /* ================================================================= */
 
@@ -420,6 +569,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .keygen             = mldsa44_keygen,
         .seed_size          = PQC_MLDSA_SEEDBYTES,
         .keygen_from_seed   = mldsa44_keygen_seed,
+        MLDSA_EXTRA_VTABLE(mldsa44),
         .sign               = mldsa44_sign,
         .verify             = mldsa44_verify,
         .sign_stateful      = NULL,
@@ -437,6 +587,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .keygen             = mldsa65_keygen,
         .seed_size          = PQC_MLDSA_SEEDBYTES,
         .keygen_from_seed   = mldsa65_keygen_seed,
+        MLDSA_EXTRA_VTABLE(mldsa65),
         .sign               = mldsa65_sign,
         .verify             = mldsa65_verify,
         .sign_stateful      = NULL,
@@ -454,6 +605,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .keygen             = mldsa87_keygen,
         .seed_size          = PQC_MLDSA_SEEDBYTES,
         .keygen_from_seed   = mldsa87_keygen_seed,
+        MLDSA_EXTRA_VTABLE(mldsa87),
         .sign               = mldsa87_sign,
         .verify             = mldsa87_verify,
         .sign_stateful      = NULL,
