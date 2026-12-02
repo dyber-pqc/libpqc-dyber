@@ -1,0 +1,76 @@
+name: OpenSSL provider
+
+# Builds integrations/openssl against OpenSSL 3.0 (Ubuntu 24.04) and 3.5
+# (Debian trixie) and runs its tests (integrations/openssl/README.md):
+#
+#   - test_openssl_provider: every algorithm through EVP, the NIST ACVP
+#     vectors in tests/kat through the provider, and on 3.5 a cross-check
+#     against OpenSSL's own ML-KEM / ML-DSA / SLH-DSA in both directions;
+#   - cli_test.sh: the same through the openssl command line.
+#
+# The provider is built standalone against an installed libpqc-dyber, which
+# also exercises the CMake package (find_package(libpqc-dyber CONFIG)),
+# and in-tree (-DPQC_BUILD_OPENSSL_PROVIDER=ON) with clang and -Werror.
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  provider:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: OpenSSL 3.0 (Ubuntu 24.04)
+            image: ubuntu:24.04
+          - name: OpenSSL 3.5 (Debian trixie)
+            image: debian:trixie
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates cmake ninja-build gcc clang libc6-dev libssl-dev openssl python3
+          openssl version
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build and install libpqc-dyber
+        run: |
+          cmake -S . -B build-lib -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/libpqc \
+            -DPQC_BUILD_TESTS=OFF -DPQC_BUILD_BENCHMARKS=OFF -DPQC_BUILD_CLI=OFF
+          cmake --build build-lib
+          cmake --install build-lib
+      - name: Build the provider against the installed library (gcc, -Werror)
+        run: |
+          cmake -S integrations/openssl -B build-prov -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/opt/libpqc \
+            -DCMAKE_C_FLAGS="-Werror -Wall -Wextra -Wpedantic -Wshadow -Wformat=2"
+          cmake --build build-prov
+      - name: Test
+        env:
+          LD_LIBRARY_PATH: /opt/libpqc/lib
+        run: ctest --test-dir build-prov --output-on-failure
+      - name: Build in-tree (clang, -Werror)
+        env:
+          CC: clang
+        run: |
+          cmake -S . -B build-tree -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DPQC_BUILD_TESTS=OFF -DPQC_BUILD_BENCHMARKS=OFF \
+            -DPQC_BUILD_OPENSSL_PROVIDER=ON -DCMAKE_C_FLAGS=-Werror
+          cmake --build build-tree
+          ctest --test-dir build-tree/integrations/openssl --output-on-failure -R openssl_provider_cli
