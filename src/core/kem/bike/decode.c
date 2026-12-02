@@ -42,6 +42,7 @@
 #include "pqc/common.h"
 #include "bike.h"
 #include "bike_params.h"
+#include "core/common/ct_barrier.h"
 
 #define BGF_NB_ITER   5
 #define BGF_TAU       3
@@ -133,14 +134,21 @@ static void rotr_ct(uint64_t *out, uint64_t *buf, const uint64_t *t,
 {
     uint32_t q = k >> 6, b = k & 63, s, j;
 
+    /*
+     * The barriers keep the compiler from seeing that m is 0 or all-ones
+     * (clang -O2 otherwise selects the source address by m) and from
+     * vectorising the shift by the secret b (see core/common/ct_barrier.h).
+     */
     memcpy(buf, t, tw * sizeof(uint64_t));
     for (s = 1; s <= r_words; s <<= 1) {
-        uint64_t m = 0 - (uint64_t)((q & s) != 0);
+        uint64_t m = pqc_ct_barrier_u64(0 - (uint64_t)((q & s) != 0));
         for (j = 0; j + s < tw; j++)
             buf[j] = (buf[j] & ~m) | (buf[j + s] & m);
     }
-    for (j = 0; j < r_words; j++)
-        out[j] = (buf[j] >> b) | ((buf[j + 1] << (63 - b)) << 1);
+    for (j = 0; j < r_words; j++) {
+        uint64_t lo = pqc_ct_barrier_u64(buf[j]);
+        out[j] = (lo >> b) | ((buf[j + 1] << (63 - b)) << 1);
+    }
     mask_tail(out, r);
 }
 
@@ -168,7 +176,9 @@ static void ge_threshold(uint64_t *out, uint64_t (*ctr)[BIKE_MAX_R_WORDS],
     for (i = 0; i < r_words; i++) {
         uint64_t gt = 0, eq = ~(uint64_t)0;
         for (b = UPC_SLICES - 1; b >= 0; b--) {
-            uint64_t tb = 0 - (uint64_t)((T >> b) & 1);
+            /* T depends on the syndrome weight; the barrier keeps clang
+             * from branching on its bits (core/common/ct_barrier.h). */
+            uint64_t tb = pqc_ct_barrier_u64(0 - (uint64_t)((T >> b) & 1));
             uint64_t u = ctr[b][i];
             gt |= eq & u & ~tb;
             eq &= ~(u ^ tb);

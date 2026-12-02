@@ -4,8 +4,13 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
- * select branch-free under optimisation (fpr.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h), and for the
+ * constant-time check rejection-sampling outcomes are marked public
+ * (fndsa_ct_public), the secret-key checks in codec.c and vrfy.c
+ * no longer branch per coefficient, and value barriers keep clang
+ * from branching in zint_norm_zero() and from vectorising
+ * fpr_rint(). See ../README.md.
  */
 /*
  * Floating-point operations.
@@ -292,6 +297,9 @@ fpr_rint(fpr x)
 	 */
 	m = ((x << 10) | ((uint64_t)1 << 62)) & (((uint64_t)1 << 63) - 1);
 	e = 1085 - ((int)(x >> 52) & 0x7FF);
+	/* libpqc-dyber: keeps loops over fpr_rint() scalar, see
+	 * core/common/ct_barrier.h and ../README.md. */
+	e = (int)pqc_ct_barrier_u32((uint32_t)e);
 
 	/*
 	 * If a shift of more than 63 bits is needed, then simply set m

@@ -59,6 +59,15 @@ The files were copied with these changes, each marked in the file header:
   shift. The eight shifts and the subtraction are now done in `uint32_t`
   and converted back, which gives the same bits on every two's-complement
   target.
+- **Value barriers where clang branched.** Built with clang -O2, key
+  generation had secret-dependent branches that the source does not:
+  clang turned `gf_mul()`'s multiplications by single bits of a secret
+  operand, the row-reduction masks in `pk_gen()` and the control-bit masks
+  in `layer()` (`controlbits.c`) into conditional branches. ctgrind
+  (`tests/ct`) found them; gcc 13 -O2 had compiled the same code without
+  branches. Each bit or mask now goes through `pqc_ct_barrier_u32()`
+  (`core/common/ct_barrier.h`), an empty `asm` that hides from the
+  compiler that the value is 0/1 or 0/all-ones. The values are unchanged.
 - `crypto_hash.h`, `randombytes.h` and `crypto_declassify.h` are replaced
   by adapters onto the library's SHAKE256, `pqc_randombytes()` and
   `PQC_CT_DECLASSIFY` (see `core/common/ct_check.h`); `crypto_kem.h`
@@ -116,6 +125,17 @@ retries is random, so this varies from run to run).
   K = SHAKE256(0 || s || C) computed from the specification, and
   mceliece6960119's padding checks.
 - `tests/unit/test_kem_all.c` round-trips and tamper-tests every set.
+- All five sets are in the ctgrind gate (`tests/ct/ct_gate.txt`): key
+  generation, encapsulation and decapsulation (valid and modified
+  ciphertext) under Valgrind with every random byte marked secret, built
+  with gcc -O2 and with clang -O2. The reference's own `crypto_declassify`
+  calls, now `PQC_CT_DECLASSIFY`, are the only values marked public:
+  whether key generation's matrix is in systematic form (else it
+  retries), the self-check of the control bits, and in encapsulation
+  whether each candidate error position is in range and new (rejection
+  sampling). Key generation is
+  the slow part: up to about six minutes for mceliece8192128 under
+  Valgrind.
 
 ## Updating
 

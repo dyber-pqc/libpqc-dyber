@@ -4,8 +4,13 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
- * select branch-free under optimisation (fpr.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h), and for the
+ * constant-time check rejection-sampling outcomes are marked public
+ * (fndsa_ct_public), the secret-key checks in codec.c and vrfy.c
+ * no longer branch per coefficient, and value barriers keep clang
+ * from branching in zint_norm_zero() and from vectorising
+ * fpr_rint(). See ../README.md.
  */
 /*
  * Falcon signature generation.
@@ -760,7 +765,13 @@ do_sign_tree(samplerZ samp, void *samp_ctx, int16_t *s2,
 	for (u = 0; u < n; u ++) {
 		s2tmp[u] = (int16_t)-fpr_rint(t1[u]);
 	}
-	if (Zf(is_short_half)(sqn, s2tmp, logn)) {
+	/*
+	 * libpqc-dyber (ctgrind): if (s1, s2) is too long, the
+	 * signature is discarded and signing restarts with fresh
+	 * randomness, as the specification does. The outcome is
+	 * marked public.
+	 */
+	if (fndsa_ct_public(Zf(is_short_half)(sqn, s2tmp, logn))) {
 		memcpy(s2, s2tmp, n * sizeof *s2);
 		memcpy(tmp, s1tmp, n * sizeof *s1tmp);
 		return 1;
@@ -967,7 +978,13 @@ do_sign_dyn(samplerZ samp, void *samp_ctx, int16_t *s2,
 	for (u = 0; u < n; u ++) {
 		s2tmp[u] = (int16_t)-fpr_rint(t1[u]);
 	}
-	if (Zf(is_short_half)(sqn, s2tmp, logn)) {
+	/*
+	 * libpqc-dyber (ctgrind): if (s1, s2) is too long, the
+	 * signature is discarded and signing restarts with fresh
+	 * randomness, as the specification does. The outcome is
+	 * marked public.
+	 */
+	if (fndsa_ct_public(Zf(is_short_half)(sqn, s2tmp, logn))) {
 		memcpy(s2, s2tmp, n * sizeof *s2);
 		memcpy(tmp, s1tmp, n * sizeof *s1tmp);
 		return 1;
@@ -1092,7 +1109,15 @@ BerExp(prng *p, fpr x, fpr ccs)
 	do {
 		i -= 8;
 		w = prng_get_u8(p) - ((uint32_t)(z >> i) & 0xFF);
-	} while (!w && i > 0);
+		/*
+		 * libpqc-dyber (ctgrind): the comparison is lazy, and the
+		 * specification (algorithm 14, line 9) says this loop
+		 * "does not need to be done in constant-time". It runs
+		 * again only when a fresh random byte equals the byte of z
+		 * (probability 1/256 whatever z is), and the number of
+		 * bytes it reads is part of the specified algorithm.
+		 */
+	} while (fndsa_ct_public(!w) && i > 0);
 	return (int)(w >> 31);
 }
 
@@ -1179,7 +1204,14 @@ Zf(sampler)(void *ctx, fpr mu, fpr isigma)
 		 */
 		x = fpr_mul(fpr_sqr(fpr_sub(fpr_of(z), r)), dss);
 		x = fpr_sub(x, fpr_mul(fpr_of(z0 * z0), fpr_inv_2sqrsigma0));
-		if (BerExp(&spc->p, x, ccs)) {
+		/*
+		 * libpqc-dyber (ctgrind): rejection sampling. SamplerZ
+		 * (algorithm 15 of the specification) is isochronous: the
+		 * acceptance rate depends on neither the centre nor sigma
+		 * (that is what the ccs scaling is for), and a rejected z
+		 * is discarded. The outcome is marked public.
+		 */
+		if (fndsa_ct_public(BerExp(&spc->p, x, ccs))) {
 			/*
 			 * Rejection sampling was centered on r, but the
 			 * actual center is mu = s + r.

@@ -5,8 +5,11 @@
  * licensed under Apache-2.0. Changes for libpqc-dyber: SHAKE256 and
  * the RNG come from the library (utils_hash.h, utils_randombytes.h),
  * randombytes() reports failure and key generation and signing
- * return it, and the AES-128 functions are prefixed per parameter
- * set (namespace.h). See ../README.md.
+ * return it, the AES-128 functions are prefixed per parameter set
+ * (namespace.h), and the reference's Valgrind markers for the
+ * vinegar retry and pk_seed are PQC_CT_DECLASSIFY (ctgrind), and
+ * gf16.h passes the bits it multiplies by through a value barrier
+ * so that clang keeps them branch-free. See ../README.md.
  */
 // SPDX-License-Identifier: CC0 OR Apache-2.0
 /// @file ov_keypair_computation.c

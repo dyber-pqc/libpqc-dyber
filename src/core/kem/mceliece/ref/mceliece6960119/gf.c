@@ -6,14 +6,17 @@
  * (up to 1.7 MB) on the heap instead of the stack and without VLAs,
  * an RNG failure is returned instead of ignored, controlbits.c and
  * int32_sort.h shift and subtract in uint32_t where int32_t would
- * overflow, and SHAKE256, the RNG and crypto_declassify come from the
- * library. See ../../README.md.
+ * overflow, gf.c, pk_gen.c and controlbits.c pass masks and bits
+ * through a value barrier so that clang keeps them branch-free, and
+ * SHAKE256, the RNG and crypto_declassify come from the library.
+ * See ../../README.md.
  */
 /*
   This file is for functions for field arithmetic
 */
 
 #include "gf.h"
+#include "core/common/ct_barrier.h" /* libpqc-dyber */
 
 #include "params.h"
 
@@ -44,10 +47,10 @@ gf gf_mul(gf in0, gf in1)
 	t0 = in0;
 	t1 = in1;
 
-	tmp = t0 * (t1 & 1);
+	tmp = t0 * pqc_ct_barrier_u32(t1 & 1); /* libpqc-dyber: barrier */
 
 	for (i = 1; i < GFBITS; i++)
-		tmp ^= (t0 * (t1 & (1 << i)));
+		tmp ^= (t0 * pqc_ct_barrier_u32(t1 & (1 << i))); /* libpqc-dyber: barrier */
 
 	//
 

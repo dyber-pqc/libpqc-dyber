@@ -6,7 +6,9 @@
  * builds on every architecture, BITMASK shifts a 64-bit one (1UL is
  * 32 bits on Windows, which broke HQC-5 there), and SHA-3/SHAKE and
  * the RNG come from the library (fips202.h, randombytes.h); vector.c
- * marks the key sampler's accept bit public for ctgrind.
+ * marks the key sampler's accept bit public for ctgrind, and value
+ * barriers keep clang -O2 from branching on the decapsulation mask
+ * (hqc-kem.c) or vectorising the support writer (vector.c).
  * See ../README.md.
  */
 /**
@@ -15,6 +17,7 @@
  */
 
 #include "hqc-kem.h"
+#include "core/common/ct_barrier.h"
 #include <stdint.h>
 #include <string.h>
 #include "crypto_memset.h"
@@ -290,6 +293,7 @@ static int8_t hqc_kem_decaps_internal(uint8_t *K_prime, const uint8_t *dk_kem, c
     result |= vect_compare((uint8_t *)c_pke_v, (uint8_t *)c_pke_prime_v, VEC_N1N2_SIZE_BYTES);
     result |= vect_compare(salt, salt_prime, SALT_BYTES);
     result -= 1;
+    result = (uint8_t)pqc_ct_barrier_u32(result);  // libpqc-dyber: ct_barrier.h
     for (size_t i = 0; i < SHARED_SECRET_BYTES_KEM; ++i) {
         K_prime[i] = (K_theta_prime[i] & result) ^ (K_bar[i] & ~result);
     }

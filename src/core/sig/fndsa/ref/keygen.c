@@ -4,8 +4,13 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
- * select branch-free under optimisation (fpr.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h), and for the
+ * constant-time check rejection-sampling outcomes are marked public
+ * (fndsa_ct_public), the secret-key checks in codec.c and vrfy.c
+ * no longer branch per coefficient, and value barriers keep clang
+ * from branching in zint_norm_zero() and from vectorising
+ * fpr_rint(). See ../README.md.
  */
 /*
  * Falcon key pair generation.
@@ -1313,7 +1318,9 @@ zint_norm_zero(uint32_t *restrict x, const uint32_t *restrict p, size_t len)
 		 * If r != 0 then it is either 1 or -1, and we keep its
 		 * value. Otherwise, if r = 0, then we replace it with cc.
 		 */
-		r |= cc & ((r & 1) - 1);
+		/* libpqc-dyber: the barrier keeps clang from branching on r
+		 * (core/common/ct_barrier.h). */
+		r |= cc & pqc_ct_barrier_u32((r & 1) - 1);
 	}
 
 	/*
@@ -2094,7 +2101,10 @@ poly_big_to_small(int8_t *d, const uint32_t *s, int lim, unsigned logn)
 		int32_t z;
 
 		z = zint_one_to_plain(s + u);
-		if (z < -lim || z > lim) {
+		/* libpqc-dyber (ctgrind): key generation discards (f, g)
+		 * and starts again when this fails, so the outcome is
+		 * marked public. */
+		if (fndsa_ct_public((z < -lim) | (z > lim))) {
 			return 0;
 		}
 		d[u] = (int8_t)z;
@@ -2747,7 +2757,10 @@ solve_NTRU_deepest(unsigned logn_top,
 	 * imply failure of the NTRU solving equation, and the (f,g)
 	 * values will be abandoned in that case.
 	 */
-	if (!zint_bezout(Gp, Fp, fp, gp, len, t1)) {
+	/* libpqc-dyber (ctgrind): key generation discards (f, g)
+	 * and starts again when this fails, so the outcome is
+	 * marked public. */
+	if (!fndsa_ct_public(zint_bezout(Gp, Fp, fp, gp, len, t1))) {
 		return 0;
 	}
 
@@ -2759,8 +2772,11 @@ solve_NTRU_deepest(unsigned logn_top,
 	 * capacity, and that implies failure and rejection of (f,g).
 	 */
 	q = 12289;
-	if (zint_mul_small(Fp, len, q) != 0
-		|| zint_mul_small(Gp, len, q) != 0)
+	/* libpqc-dyber (ctgrind): key generation discards (f, g)
+	 * and starts again when this fails, so the outcome is
+	 * marked public. */
+	if (fndsa_ct_public(zint_mul_small(Fp, len, q) != 0)
+		|| fndsa_ct_public(zint_mul_small(Gp, len, q) != 0))
 	{
 		return 0;
 	}
@@ -3230,8 +3246,11 @@ solve_NTRU_intermediate(unsigned logn_top,
 			 * failure here implies that we discard the current
 			 * secret key (f,g).
 			 */
-			if (!fpr_lt(fpr_mtwo31m1, xv)
-				|| !fpr_lt(xv, fpr_ptwo31m1))
+			/* libpqc-dyber (ctgrind): key generation discards (f, g)
+			 * and starts again when this fails, so the outcome is
+			 * marked public. */
+			if (fndsa_ct_public(!fpr_lt(fpr_mtwo31m1, xv))
+				|| fndsa_ct_public(!fpr_lt(xv, fpr_ptwo31m1)))
 			{
 				return 0;
 			}
@@ -3665,7 +3684,11 @@ solve_NTRU_binary_depth1(unsigned logn_top,
 		fpr z;
 
 		z = rt5[u];
-		if (!fpr_lt(z, fpr_ptwo63m1) || !fpr_lt(fpr_mtwo63m1, z)) {
+		/* libpqc-dyber (ctgrind): key generation discards (f, g)
+		 * and starts again when this fails, so the outcome is
+		 * marked public. */
+		if (fndsa_ct_public(!fpr_lt(z, fpr_ptwo63m1))
+			|| fndsa_ct_public(!fpr_lt(fpr_mtwo63m1, z))) {
 			return 0;
 		}
 		rt5[u] = fpr_of(fpr_rint(z));
@@ -4068,7 +4091,10 @@ solve_NTRU(unsigned logn, int8_t *F, int8_t *G,
 
 		z = modp_sub(modp_montymul(ft[u], Gt[u], p, p0i),
 			modp_montymul(gt[u], Ft[u], p, p0i), p);
-		if (z != r) {
+		/* libpqc-dyber (ctgrind): key generation discards (f, g)
+		 * and starts again when this fails, so the outcome is
+		 * marked public. */
+		if (fndsa_ct_public(z != r)) {
 			return 0;
 		}
 	}
@@ -4100,7 +4126,12 @@ poly_small_mkgauss(RNG_CONTEXT *rng, int8_t *f, unsigned logn)
 		 * the very low degrees (N = 2 or 4), for which there
 		 * is no real security anyway.
 		 */
-		if (s < -127 || s > 127) {
+		/*
+		 * libpqc-dyber (ctgrind): rejection sampling of one
+		 * coefficient; a rejected s is discarded. The outcome is
+		 * marked public. (With N = 512 or 1024 it never happens.)
+		 */
+		if (fndsa_ct_public((s < -127) | (s > 127))) {
 			goto restart;
 		}
 
@@ -4110,7 +4141,15 @@ poly_small_mkgauss(RNG_CONTEXT *rng, int8_t *f, unsigned logn)
 		 * and the binary GCD will fail.
 		 */
 		if (u == n - 1) {
-			if ((mod2 ^ (unsigned)(s & 1)) == 0) {
+			/*
+			 * libpqc-dyber (ctgrind): the last coefficient is
+			 * drawn again until the sum is odd; a rejected s is
+			 * discarded. The number of draws depends on mod2 only
+			 * through how far the Gaussian is from being equally
+			 * often odd and even, which is negligible. The outcome
+			 * is marked public.
+			 */
+			if (fndsa_ct_public((mod2 ^ (unsigned)(s & 1)) == 0)) {
 				goto restart;
 			}
 		} else {
@@ -4198,8 +4237,11 @@ Zf(keygen)(inner_shake256_context *rng,
 			 * We can use non-CT tests since on any failure
 			 * we will discard f and g.
 			 */
-			if (f[u] >= lim || f[u] <= -lim
-				|| g[u] >= lim || g[u] <= -lim)
+			/* libpqc-dyber (ctgrind): key generation discards (f, g)
+			 * and starts again when this fails, so the outcome is
+			 * marked public. */
+			if (fndsa_ct_public((f[u] >= lim) | (f[u] <= -lim)
+				| (g[u] >= lim) | (g[u] <= -lim)))
 			{
 				lim = -1;
 				break;
@@ -4219,7 +4261,10 @@ Zf(keygen)(inner_shake256_context *rng,
 		normf = poly_small_sqnorm(f, logn);
 		normg = poly_small_sqnorm(g, logn);
 		norm = (normf + normg) | -((normf | normg) >> 31);
-		if (norm >= 16823) {
+		/* libpqc-dyber (ctgrind): key generation discards (f, g)
+		 * and starts again when this fails, so the outcome is
+		 * marked public. */
+		if (fndsa_ct_public(norm >= 16823)) {
 			continue;
 		}
 
@@ -4247,7 +4292,10 @@ Zf(keygen)(inner_shake256_context *rng,
 			bnorm = fpr_add(bnorm, fpr_sqr(rt1[u]));
 			bnorm = fpr_add(bnorm, fpr_sqr(rt2[u]));
 		}
-		if (!fpr_lt(bnorm, fpr_bnorm_max)) {
+		/* libpqc-dyber (ctgrind): key generation discards (f, g)
+		 * and starts again when this fails, so the outcome is
+		 * marked public. */
+		if (fndsa_ct_public(!fpr_lt(bnorm, fpr_bnorm_max))) {
 			continue;
 		}
 

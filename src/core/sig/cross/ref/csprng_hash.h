@@ -5,7 +5,9 @@
  * Changes for libpqc-dyber: SHAKE and the RNG come from the library
  * (sha3.h, randombytes.h); CROSS.c keeps the per-round arrays on the
  * heap, reports RNG and allocation failures, and does not assert on
- * signature contents; fixed-size arrays replace the VLAs. The
+ * signature contents; fixed-size arrays replace the VLAs;
+ * PQC_CT_DECLASSIFY marks public values for ctgrind, and
+ * RESTR_TO_VAL keeps its shift count behind a value barrier. The
  * algorithm and its output are unchanged. See ../README.md.
  */
 /**
@@ -44,6 +46,8 @@
 #ifndef CSPRNG_HASH_H
 #define CSPRNG_HASH_H
 
+#include "core/common/ct_barrier.h"
+#include "core/common/ct_check.h"
 #include "parameters.h"
 #include "sha3.h"
 
@@ -141,7 +145,14 @@ void csprng_fp_vec(FP_ELEM res[N],
             pos_remaining -= refresh_amount;
         }
         res[placed] = sub_buffer & mask;
-        if (res[placed] < P) {
+        /* libpqc-dyber (ctgrind): this samples a secret by rejection from
+         * a fixed-length SHAKE output, discarding candidates >= P. Each
+         * candidate is accepted independently of the values kept, so the
+         * outcome reveals only which candidates were discarded. Mark it
+         * public so that ctgrind checks everything else. */
+        int accept = res[placed] < P;
+        PQC_CT_DECLASSIFY(&accept, sizeof accept);
+        if (accept) {
            placed++;
         }
         sub_buffer = sub_buffer >> BITS_FOR_P;
@@ -271,7 +282,14 @@ void csprng_fz_vec(FZ_ELEM res[N],
             pos_remaining -= refresh_amount;
         }
         res[placed] = sub_buffer & mask;
-        if (res[placed] < Z) {
+        /* libpqc-dyber (ctgrind): this samples a secret by rejection from
+         * a fixed-length SHAKE output, discarding candidates >= Z. Each
+         * candidate is accepted independently of the values kept, so the
+         * outcome reveals only which candidates were discarded. Mark it
+         * public so that ctgrind checks everything else. */
+        int accept = res[placed] < Z;
+        PQC_CT_DECLASSIFY(&accept, sizeof accept);
+        if (accept) {
            placed++;
         }
         sub_buffer = sub_buffer >> BITS_FOR_Z;
@@ -313,7 +331,14 @@ void csprng_fz_inf_w(FZ_ELEM res[M],
             pos_remaining -= refresh_amount;
         }
         res[placed] = sub_buffer & mask;
-        if (res[placed] < Z) {
+        /* libpqc-dyber (ctgrind): this samples a secret by rejection from
+         * a fixed-length SHAKE output, discarding candidates >= Z. Each
+         * candidate is accepted independently of the values kept, so the
+         * outcome reveals only which candidates were discarded. Mark it
+         * public so that ctgrind checks everything else. */
+        int accept = res[placed] < Z;
+        PQC_CT_DECLASSIFY(&accept, sizeof accept);
+        if (accept) {
            placed++;
         }
         sub_buffer = sub_buffer >> BITS_FOR_Z;

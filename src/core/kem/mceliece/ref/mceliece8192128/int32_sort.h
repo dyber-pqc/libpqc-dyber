@@ -6,8 +6,10 @@
  * (up to 1.7 MB) on the heap instead of the stack and without VLAs,
  * an RNG failure is returned instead of ignored, controlbits.c and
  * int32_sort.h shift and subtract in uint32_t where int32_t would
- * overflow, and SHAKE256, the RNG and crypto_declassify come from the
- * library. See ../../README.md.
+ * overflow, gf.c, pk_gen.c and controlbits.c pass masks and bits
+ * through a value barrier so that clang keeps them branch-free, and
+ * SHAKE256, the RNG and crypto_declassify come from the library.
+ * See ../../README.md.
  */
 #ifndef int32_sort_h
 #define int32_sort_h

@@ -25,7 +25,9 @@ HEADER = ('/*\n'
           ' * builds on every architecture, BITMASK shifts a 64-bit one (1UL is\n'
           ' * 32 bits on Windows, which broke HQC-5 there), and SHA-3/SHAKE and\n'
           ' * the RNG come from the library (fips202.h, randombytes.h); vector.c\n'
-          ' * marks the key sampler\'s accept bit public for ctgrind.\n'
+          ' * marks the key sampler\'s accept bit public for ctgrind, and value\n'
+          ' * barriers keep clang -O2 from branching on the decapsulation mask\n'
+          ' * (hqc-kem.c) or vectorising the support writer (vector.c).\n'
           ' * See ../README.md.\n'
           ' */\n')
 
@@ -62,6 +64,25 @@ def copy(src, dst):
             '        i += accept;\n'))
         s = s.replace('#include "vector.h"\n', '#include "vector.h"\n#include "core/common/ct_check.h"\n', 1)
         assert 'core/common/ct_check.h' in s, 'vector.c: include anchor'
+        # clang -O2 vectorises this loop and shifts by the secret
+        # positions with vector shifts, whose count memcheck cannot track
+        # (constant time on x86, but unchecked). A barrier per position
+        # keeps the loop scalar so that ctgrind checks it.
+        old = '        int32_t pos = support[i] & 0x3f;\n'
+        assert s.count(old) == 1, 'vector.c: pos anchor'
+        s = s.replace(old, '        int32_t pos = (int32_t)pqc_ct_barrier_u32(support[i] & 0x3f); // libpqc-dyber: ct_barrier.h\n')
+        s = s.replace('#include "core/common/ct_check.h"\n',
+                      '#include "core/common/ct_barrier.h"\n#include "core/common/ct_check.h"\n', 1)
+    if os.path.basename(src) == 'hqc-kem.c':
+        # clang -O2 turns the final 0/0xFF select between K_theta' and
+        # K_bar into a branch on whether the ciphertext was valid. A value
+        # barrier on the mask keeps it arithmetic; the output is unchanged.
+        old = '    result -= 1;\n'
+        assert s.count(old) == 1, 'hqc-kem.c: result anchor'
+        s = s.replace(old, '    result -= 1;\n'
+                           '    result = (uint8_t)pqc_ct_barrier_u32(result);  // libpqc-dyber: ct_barrier.h\n')
+        s = s.replace('#include "hqc-kem.h"\n', '#include "hqc-kem.h"\n#include "core/common/ct_barrier.h"\n', 1)
+        assert 'core/common/ct_barrier.h' in s, 'hqc-kem.c: include anchor'
     open(dst, 'w', encoding='utf-8', newline='\n').write(HEADER + s)
 
 
