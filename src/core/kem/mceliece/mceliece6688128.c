@@ -1,0 +1,34 @@
+/*
+ * libpqc-dyber - Post-Quantum Cryptography Library
+ * Copyright (c) 2024-2026 Dyber, Inc.
+ * SPDX-License-Identifier: Apache-2.0 OR MIT
+ *
+ * Classic-McEliece-6688128: the round-4 parameter set mceliece6688128
+ * (NIST security category 5), compiled from the vendored reference
+ * implementation in ref/mceliece6688128 as one translation unit.
+ */
+#define MCELIECE_PARAM          6688128
+#define MCELIECE_VTABLE_NAME    PQC_KEM_MCELIECE_6688128
+#define MCELIECE_SECURITY_LEVEL PQC_SECURITY_LEVEL_5
+#include "mceliece_begin.inc"
+
+#include "ref/mceliece6688128/util.c"
+#include "ref/mceliece6688128/transpose.c"
+#include "ref/mceliece6688128/gf.c"
+#include "ref/mceliece6688128/root.c"
+#include "ref/mceliece6688128/synd.c"
+#undef min                  /* bm.c defines its own */
+#include "ref/mceliece6688128/bm.c"
+#undef min
+#define layer benes_layer   /* benes.c and controlbits.c each have a static layer() */
+#include "ref/mceliece6688128/benes.c"
+#undef layer
+#include "ref/mceliece6688128/sk_gen.c"
+#include "ref/mceliece6688128/pk_gen.c"
+#include "ref/mceliece6688128/encrypt.c"
+#include "ref/mceliece6688128/decrypt.c"
+#include "ref/mceliece6688128/operations.c"
+#include "ref/mceliece6688128/controlbits.c" /* last: it leaves the macros A, B and q defined */
+
+#include "ref/mceliece6688128/api.h"       /* CRYPTO_PUBLICKEYBYTES etc. */
+#include "mceliece_end.inc"

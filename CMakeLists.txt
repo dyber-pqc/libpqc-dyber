@@ -116,13 +116,11 @@ endif()
 if(PQC_ENABLE_KEM_MCELIECE)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/mceliece/mceliece.c
-        src/core/kem/mceliece/gf.c
-        src/core/kem/mceliece/benes.c
-        src/core/kem/mceliece/controlbits.c
-        src/core/kem/mceliece/goppa.c
-        src/core/kem/mceliece/root.c
-        src/core/kem/mceliece/decrypt.c
-        src/core/kem/mceliece/encrypt.c
+        src/core/kem/mceliece/mceliece348864.c
+        src/core/kem/mceliece/mceliece460896.c
+        src/core/kem/mceliece/mceliece6688128.c
+        src/core/kem/mceliece/mceliece6960119.c
+        src/core/kem/mceliece/mceliece8192128.c
     )
 endif()
 if(PQC_ENABLE_KEM_FRODO)

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Classic McEliece is the round-4 reference implementation and works.**
+  The hand-written implementation failed every round trip and was hidden
+  as experimental. It is replaced by the official round-4 reference code
+  (<https://classic.mceliece.org>, `mceliece-20221023.tar.gz`, public
+  domain), vendored in `src/core/kem/mceliece/ref/` by
+  `vendor_mceliece.py` with the changes listed in
+  `src/core/kem/mceliece/README.md`: key generation's buffers (up to
+  1.9 MB) are on the heap rather than the stack, an RNG failure is
+  reported, and the control-bit computation no longer overflows signed
+  integers (undefined behaviour that UBSan reports). All five
+  parameter sets (348864, 460896, 6688128, 6960119, 8192128) reproduce the
+  official KAT files byte for byte (`tests/kat/test_kat_mceliece`), and
+  the family is no longer experimental. **Breaking for this family:** keys,
+  ciphertexts and shared secrets all change, and so do the secret-key and
+  ciphertext sizes, to the specification's: secret keys are 6,492,
+  13,608, 13,932, 13,948 and 14,120 bytes and ciphertexts 96, 156, 208,
+  194 and 208 bytes. Public keys keep their sizes. Classic-McEliece-6960119
+  refuses a public key or ciphertext whose padding bits are not zero
+  (`PQC_ERROR_INVALID_KEY` from encapsulation,
+  `PQC_ERROR_DECAPSULATION_FAILED` from decapsulation), as the
+  specification requires. Classic McEliece is not yet in the ctgrind gate.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

@@ -52,9 +52,10 @@ What CI verifies:
 - ML-DSA and SLH-DSA against NIST's ACVP vectors for FIPS 204 and 205
   (key generation, deterministic and hedged signing, verification;
   210 and 344 tests, through the pure external interface)
-- BIKE against all 300 official round 4 known-answer vectors, and HQC
-  against all 300 official v5.1 vectors, by regenerating the response
-  files with NIST's DRBG (`tests/kat/`)
+- BIKE against all 300 official round 4 known-answer vectors, HQC
+  against all 300 official v5.1 vectors, and Classic McEliece against all
+  50 official round-4 vectors (10 per parameter set), by regenerating the
+  response files with NIST's DRBG (`tests/kat/`)
 - Round-trip tests, and a regression suite asserting the specific invariant
   behind each previously reported defect
 - Zero-warning builds, reproducible builds, and static analysis
@@ -64,8 +65,10 @@ Design intent that CI does **not** yet verify:
 - Constant-time execution of the algorithm families that are not yet
   functionally correct. They are hidden unless the caller opts in with
   `pqc_set_experimental(1)`.
+- Constant-time execution of Classic McEliece, which is not in the
+  ctgrind gate.
 - Known-answer vectors for the post-quantum algorithms other than ML-KEM,
-  ML-DSA, SLH-DSA, BIKE and HQC.
+  ML-DSA, SLH-DSA, BIKE, HQC and Classic McEliece.
 - HashML-DSA / HashSLH-DSA (pre-hash signing), which is not implemented,
   and the internal and external-mu signing interfaces, which are not
   exposed, so their ACVP vectors cannot be run.
@@ -83,7 +86,10 @@ ML-KEM (FIPS 203; NIST's ACVP vectors as of 0.3.0), the hash layer and, as
 of 0.2.1, the classical halves of the hybrid schemes are tested against
 independent references; so, as of
 0.3.0, are ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), and BIKE (round 4,
-against its official known-answer tests). Several other algorithm families are incomplete. The "Known
+against its official known-answer tests). HQC (as of 0.3.1, the v5.1
+reference implementation) and Classic McEliece (the round-4 reference
+implementation, see `src/core/kem/mceliece/README.md`) reproduce their
+official known-answer tests. Several other algorithm families are incomplete. The "Known
 issues" section of CHANGELOG.md is the maintained list; it is kept specific
 on purpose, because a general statement that some algorithms are "being
 filled in" is too easy to misread.
