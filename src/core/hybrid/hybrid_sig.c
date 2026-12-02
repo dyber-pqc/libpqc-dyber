@@ -9,9 +9,20 @@
  * classical one. Verification requires both to succeed, ensuring
  * security holds even if one algorithm is broken.
  *
- * Supported combinations:
- *   - ML-DSA-65 + Ed25519
- *   - ML-DSA-87 + ECDSA-P256
+ * This file registers every hybrid signature. The standard ones,
+ * Composite ML-DSA (RFC 10073), live in composite_sig.c.
+ *
+ * DEPRECATED: the two schemes defined below are the library's own
+ * concatenations (each component signs the raw message). No other
+ * implementation verifies them, and they are separable: either half is a
+ * valid signature on its own. They are kept so that existing keys and
+ * signatures keep working, and will be removed in a future major release:
+ *   - ML-DSA-65+Ed25519   -> MLDSA65-Ed25519-SHA512
+ *   - ML-DSA-87+P256      -> no standard equivalent: RFC 10073 pairs
+ *                            ML-DSA-87 only with P-384 and larger curves,
+ *                            which this library lacks. The nearest is
+ *                            MLDSA65-ECDSA-P256-SHA512.
+ * See docs/algorithms/hybrids.md.
  */
 
 #include <string.h>
@@ -26,6 +37,7 @@
 
 #include "ed25519.h"
 #include "ecdsa_p256.h"
+#include "std_hybrid.h"
 
 /* ================================================================== */
 /*  ML-DSA-65 + Ed25519                                                 */
@@ -239,6 +251,11 @@ static const pqc_sig_vtable_t hybrid_mldsa87_p256_vtable = {
 int pqc_hybrid_sig_register(void)
 {
     int rc = 0;
+    rc |= pqc_sig_add_vtable(&pqc_composite_mldsa44_ed25519_vtable);
+    rc |= pqc_sig_add_vtable(&pqc_composite_mldsa44_ecdsa_p256_vtable);
+    rc |= pqc_sig_add_vtable(&pqc_composite_mldsa65_ed25519_vtable);
+    rc |= pqc_sig_add_vtable(&pqc_composite_mldsa65_ecdsa_p256_vtable);
+    /* Deprecated, see the top of this file. */
     rc |= pqc_sig_add_vtable(&hybrid_mldsa65_ed25519_vtable);
     rc |= pqc_sig_add_vtable(&hybrid_mldsa87_p256_vtable);
     return rc;
@@ -250,6 +267,10 @@ int pqc_hybrid_sig_register(void)
 /* ------------------------------------------------------------------ */
 
 static const pqc_sig_vtable_t *const hybrid_sig_list[] = {
+    &pqc_composite_mldsa44_ed25519_vtable,
+    &pqc_composite_mldsa44_ecdsa_p256_vtable,
+    &pqc_composite_mldsa65_ed25519_vtable,
+    &pqc_composite_mldsa65_ecdsa_p256_vtable,
     &hybrid_mldsa65_ed25519_vtable,
     &hybrid_mldsa87_p256_vtable,
 };

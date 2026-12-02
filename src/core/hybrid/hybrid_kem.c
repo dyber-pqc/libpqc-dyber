@@ -9,9 +9,18 @@
  * The combined shared secret is derived from both components so that
  * security holds even if one primitive is broken.
  *
- * Supported combinations:
- *   - ML-KEM-768 + X25519
- *   - ML-KEM-1024 + ECDH-P256
+ * This file registers every hybrid KEM. The standard constructions, which
+ * interoperate with other implementations, live in their own files:
+ *   - X25519MLKEM768, SecP256r1MLKEM768 (RFC 10024)   tls_hybrid_kem.c
+ *   - X-Wing (draft-connolly-cfrg-xwing-kem-11)       xwing.c
+ *
+ * DEPRECATED: the two combiners defined below are the library's own
+ * (SHA-256 of both secrets in both orders, 64 bytes). No other
+ * implementation speaks them. They are kept so that existing keys and
+ * ciphertexts keep working, and will be removed in a future major release:
+ *   - ML-KEM-768+X25519   -> X25519MLKEM768 in TLS, X-Wing elsewhere
+ *   - ML-KEM-1024+P256    -> SecP256r1MLKEM768 in TLS
+ * See docs/algorithms/hybrids.md.
  */
 
 #include <string.h>
@@ -28,6 +37,7 @@
 
 #include "x25519.h"
 #include "ecdh_p256.h"
+#include "std_hybrid.h"
 
 /* ================================================================== */
 /*  ML-KEM-768 + X25519                                                 */
@@ -351,6 +361,10 @@ static const pqc_kem_vtable_t hybrid_mlkem1024_p256_vtable = {
 int pqc_hybrid_kem_register(void)
 {
     int rc = 0;
+    rc |= pqc_kem_add_vtable(&pqc_x25519mlkem768_vtable);
+    rc |= pqc_kem_add_vtable(&pqc_secp256r1mlkem768_vtable);
+    rc |= pqc_kem_add_vtable(&pqc_xwing_vtable);
+    /* Deprecated, see the top of this file. */
     rc |= pqc_kem_add_vtable(&hybrid_mlkem768_x25519_vtable);
     rc |= pqc_kem_add_vtable(&hybrid_mlkem1024_p256_vtable);
     return rc;
@@ -366,6 +380,9 @@ int pqc_hybrid_kem_register(void)
 /* ------------------------------------------------------------------ */
 
 static const pqc_kem_vtable_t *const hybrid_kem_list[] = {
+    &pqc_x25519mlkem768_vtable,
+    &pqc_secp256r1mlkem768_vtable,
+    &pqc_xwing_vtable,
     &hybrid_mlkem768_x25519_vtable,
     &hybrid_mlkem1024_p256_vtable,
 };

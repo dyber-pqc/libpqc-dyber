@@ -55,7 +55,15 @@ extern "C" {
 #define PQC_KEM_NTRUPRIME_SNTRUP1013    "sntrup1013"
 #define PQC_KEM_NTRUPRIME_SNTRUP1277    "sntrup1277"
 
-/* Hybrid KEM names */
+/* Hybrid KEM names: the IETF-standard constructions. These interoperate
+ * with other implementations. See docs/algorithms/hybrids.md. */
+#define PQC_KEM_X25519MLKEM768      "X25519MLKEM768"     /* RFC 10024, 0x11EC */
+#define PQC_KEM_SECP256R1MLKEM768   "SecP256r1MLKEM768"  /* RFC 10024, 0x11EB */
+#define PQC_KEM_XWING               "X-Wing"  /* draft-connolly-cfrg-xwing-kem-11 */
+
+/* Deprecated: the library's own combiners (SHA-256 over both secrets),
+ * which no other implementation speaks. Kept so existing keys and
+ * ciphertexts still work; use X25519MLKEM768 (in TLS) or X-Wing instead. */
 #define PQC_KEM_HYBRID_MLKEM768_X25519  "ML-KEM-768+X25519"
 #define PQC_KEM_HYBRID_MLKEM1024_P256   "ML-KEM-1024+P256"
 
@@ -126,7 +134,17 @@ extern "C" {
 #define PQC_SIG_XMSS_SHA2_16_256    "XMSS-SHA2-16-256"
 #define PQC_SIG_XMSS_SHA2_20_256    "XMSS-SHA2-20-256"
 
-/* Hybrid signature names */
+/* Composite ML-DSA (RFC 10073): the IETF-standard hybrid signatures.
+ * See docs/algorithms/hybrids.md. */
+#define PQC_SIG_MLDSA44_ED25519_SHA512     "MLDSA44-Ed25519-SHA512"
+#define PQC_SIG_MLDSA44_ECDSA_P256_SHA256  "MLDSA44-ECDSA-P256-SHA256"
+#define PQC_SIG_MLDSA65_ED25519_SHA512     "MLDSA65-Ed25519-SHA512"
+#define PQC_SIG_MLDSA65_ECDSA_P256_SHA512  "MLDSA65-ECDSA-P256-SHA512"
+
+/* Deprecated: the library's own concatenations, which no other
+ * implementation verifies (and which are separable: either half can be
+ * stripped and verified alone). Kept so existing keys and signatures still
+ * work; use the Composite ML-DSA names above instead. */
 #define PQC_SIG_HYBRID_MLDSA65_ED25519  "ML-DSA-65+Ed25519"
 #define PQC_SIG_HYBRID_MLDSA87_P256     "ML-DSA-87+P256"
 

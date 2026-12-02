@@ -259,6 +259,35 @@ if(PQC_ENABLE_HYBRID)
         TIMEOUT 300 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
+# The standard hybrids (docs/algorithms/hybrids.md), against published
+# vectors. They call the derandomised internals, so they need the source
+# tree. Labelled "kat".
+#   test_kat_xwing            draft-connolly-cfrg-xwing-kem-11 Appendix C
+#   test_kat_composite_mldsa  RFC 10073 Appendix D and E
+#   test_kat_tls_hybrid       RFC 10024 groups, built from ACVP ML-KEM,
+#                             RFC 7748, CAVP and Wycheproof vectors
+if(PQC_ENABLE_HYBRID)
+    foreach(t test_kat_xwing test_kat_composite_mldsa test_kat_tls_hybrid)
+        add_executable(${t} kat/${t}.c)
+        target_link_libraries(${t} PRIVATE pqc_static)
+        target_include_directories(${t} PRIVATE
+            ${PQC_INCLUDE_DIRS}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    endforeach()
+    add_test(NAME test_kat_xwing
+             COMMAND test_kat_xwing ${CMAKE_CURRENT_SOURCE_DIR}/kat/xwing_draft11.txt)
+    add_test(NAME test_kat_composite_mldsa
+             COMMAND test_kat_composite_mldsa
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/composite_mldsa_rfc10073.txt)
+    add_test(NAME test_kat_tls_hybrid
+             COMMAND test_kat_tls_hybrid
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mlkem_acvp.txt
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/wycheproof)
+    set_tests_properties(test_kat_xwing test_kat_composite_mldsa
+                         test_kat_tls_hybrid PROPERTIES
+        TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
 # Security audit regression tests.
 # Needs the internal source tree for the address/parameter invariants.
 add_executable(test_security_audit unit/test_security_audit.c)

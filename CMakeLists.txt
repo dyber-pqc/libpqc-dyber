@@ -258,6 +258,9 @@ if(PQC_ENABLE_HYBRID)
         src/core/hybrid/ecdsa_p256.c
         src/core/hybrid/field25519.c
         src/core/hybrid/field_p256.c
+        src/core/hybrid/tls_hybrid_kem.c
+        src/core/hybrid/xwing.c
+        src/core/hybrid/composite_sig.c
     )
 endif()
 

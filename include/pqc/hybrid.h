@@ -19,10 +19,18 @@ extern "C" {
 /*
  * Hybrid schemes combine a post-quantum algorithm with a classical one.
  * They use the same PQC_KEM / PQC_SIG API — just pass the hybrid algorithm
- * name (e.g., "ML-KEM-768+X25519") to pqc_kem_new() or pqc_sig_new().
+ * name to pqc_kem_new() or pqc_sig_new().
  *
- * The combined shared secret / signature contains both components,
- * ensuring security holds even if one algorithm is broken.
+ * Standard constructions (interoperable; see docs/algorithms/hybrids.md):
+ *   KEM  "X25519MLKEM768", "SecP256r1MLKEM768"   RFC 10024 (TLS 1.3 groups)
+ *        "X-Wing"                  draft-connolly-cfrg-xwing-kem-11
+ *   SIG  "MLDSA44-Ed25519-SHA512", "MLDSA44-ECDSA-P256-SHA256",
+ *        "MLDSA65-Ed25519-SHA512", "MLDSA65-ECDSA-P256-SHA512"
+ *                                  RFC 10073 (Composite ML-DSA)
+ *
+ * Deprecated: "ML-KEM-768+X25519", "ML-KEM-1024+P256", "ML-DSA-65+Ed25519"
+ * and "ML-DSA-87+P256" use the library's own combiners, which nothing else
+ * implements. They still work, but new code should use the names above.
  */
 
 /* List available hybrid KEM algorithm names */
