@@ -198,5 +198,6 @@ public final class PQC {
     static native boolean nativeSigIsStateful(long handle);
     static native byte[][] nativeSigKeygen(long handle);
     static native byte[] nativeSigSign(long handle, byte[] message, byte[] secretKey);
+    static native byte[] nativeSigSignStateful(long handle, byte[] message, byte[] secretKey);
     static native int nativeSigVerify(long handle, byte[] message, byte[] signature, byte[] publicKey);
 }
