@@ -402,3 +402,17 @@ target_link_libraries(test_zeroize PRIVATE pqc_static)
 target_include_directories(test_zeroize PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_zeroize COMMAND test_zeroize)
 set_tests_properties(test_zeroize PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+# The shared library exports exactly the PQC_API functions and nothing
+# internal (C_VISIBILITY_PRESET hidden in the top-level CMakeLists.txt).
+# ELF only: reads the dynamic symbol table with nm -D.
+if(TARGET pqc_shared AND CMAKE_NM AND CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD")
+    add_test(NAME test_exported_symbols
+             COMMAND ${CMAKE_COMMAND}
+                     -DNM=${CMAKE_NM}
+                     -DLIB=$<TARGET_FILE:pqc_shared>
+                     -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/..
+                     -DHYBRID=${PQC_ENABLE_HYBRID}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_exports.cmake)
+    set_tests_properties(test_exported_symbols PROPERTIES TIMEOUT 60)
+endif()

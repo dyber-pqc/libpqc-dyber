@@ -77,6 +77,7 @@ set(PQC_CORE_SOURCES
     src/core/common/platform.c
     src/core/common/error.c
     src/core/common/experimental.c
+    src/core/common/algorithm_info.c
     src/core/common/hash/sha2.c
     src/core/common/hash/sha3.c
     src/core/common/hash/keccak.c
@@ -345,6 +346,11 @@ if(PQC_BUILD_SHARED)
     if(WIN32)
         target_compile_definitions(pqc_shared PRIVATE PQC_DLL_EXPORT)
     endif()
+    # Export only the public API. Everything is compiled hidden and the
+    # PQC_API functions opt back in (include/pqc/export.h marks them
+    # visibility("default")); on Windows PQC_DLL_EXPORT does the same with
+    # __declspec(dllexport). tests/check_exports.cmake checks the result.
+    set_target_properties(pqc_shared PROPERTIES C_VISIBILITY_PRESET hidden)
 endif()
 
 # Platform-specific libraries
