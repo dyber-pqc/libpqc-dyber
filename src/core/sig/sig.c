@@ -53,7 +53,7 @@ int pqc_sig_register_all(void) {
     pqc_sig_slhdsa_register();
 #endif
 #ifdef PQC_ENABLE_SIG_FNDSA
-    REGISTER_EXPERIMENTAL(pqc_sig_fndsa_register());
+    pqc_sig_fndsa_register();
 #endif
 #ifdef PQC_ENABLE_SIG_SPHINCSPLUS
     pqc_sig_sphincsplus_register();

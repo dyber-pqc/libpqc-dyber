@@ -45,8 +45,6 @@ static const char *bench_skip_list[] = {
     "sntrup761", "sntrup857", "sntrup953", "sntrup1013", "sntrup1277",
     /* KEM: Hybrid not wired */
     "ML-KEM-768+X25519", "ML-KEM-1024+P256",
-    /* SIG: FN-DSA keygen issues */
-    "FN-DSA-512", "FN-DSA-1024",
     /* SIG: MAYO/UOV verify issues */
     "MAYO-1", "MAYO-2", "MAYO-3", "MAYO-5",
     "UOV-Is", "UOV-IIIs", "UOV-Vs",
