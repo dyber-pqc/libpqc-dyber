@@ -49,6 +49,9 @@ jobs:
           done
       - name: Compare
         run: |
+          # Actions runs bash with -e; abidiff's non-zero exit codes are
+          # results (4 = ABI changed, 8 = incompatibly), read below.
+          set +e
           set -uo pipefail
           lib() { find "$1" -maxdepth 2 -name 'libpqc.so.*.*.*' | head -n1; }
           abidiff --headers-dir1 ../base/include/pqc --headers-dir2 include/pqc \

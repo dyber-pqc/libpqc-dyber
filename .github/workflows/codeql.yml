@@ -40,11 +40,14 @@ jobs:
           languages: c-cpp
           build-mode: manual
           queries: security-extended
-      # Library, CLI and tests, so the test harnesses are analysed too.
+      # The library and the CLI: what ships. The test programs are not
+      # built here. They are not shipped, and their job is to open the
+      # vector files named on their command line, which CodeQL reports as
+      # "uncontrolled data used in path expression" in every KAT test.
       - name: Build
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-            -DPQC_BUILD_TESTS=ON -DPQC_BUILD_BENCHMARKS=OFF
+            -DPQC_BUILD_TESTS=OFF -DPQC_BUILD_BENCHMARKS=OFF
           cmake --build build
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

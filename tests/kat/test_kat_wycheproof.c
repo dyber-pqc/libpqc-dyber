@@ -99,8 +99,9 @@ static int next_vec(FILE *f, vec_t *v)
         if (!tok) continue;
         v->tc = strtol(tok, NULL, 10);
         tok = next_token(&p);
-        if (!tok || strlen(tok) >= sizeof(v->result)) return -1;
-        strcpy(v->result, tok);
+        size_t rlen = tok ? strlen(tok) : 0;
+        if (!tok || rlen >= sizeof(v->result)) return -1;
+        memcpy(v->result, tok, rlen + 1);
         for (int i = 0; i < MAX_FIELDS; i++) {
             tok = next_token(&p);
             if (!tok || decode(tok, v->f[i], &v->len[i]) != 0) return -1;
