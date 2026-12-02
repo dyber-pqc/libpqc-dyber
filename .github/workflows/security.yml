@@ -161,7 +161,12 @@ jobs:
         #                         LMS builds 2^10 leaves). Under MSan with
         #                         origins tracking this does not finish inside
         #                         30 minutes.
-        #   test_fndsa_quick    - FN-DSA key generation, same problem.
+        #   test_kat_fndsa      - 200 FN-DSA key generations and signatures;
+        #                         22 minutes under MSan on a fast desktop,
+        #                         too close to its 30-minute limit on a
+        #                         runner. test_fndsa_quick runs the same
+        #                         code under MSan. Also runs in ci.yml's KAT
+        #                         job.
         #   test_kat_slhdsa     - SLH-DSA signing; same problem as test_sig.
         #                         It runs in full in ci.yml's KAT job.
         #   test_kat_bike       - 300 BIKE key generations, encapsulations
@@ -182,7 +187,7 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure --parallel "$(nproc)" \
             --timeout ${{ env.CTEST_TIMEOUT }} \
-            --exclude-regex "test_sig|test_security_audit|test_fndsa_quick|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
+            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
             --label-exclude interop
 
   # ============================================================

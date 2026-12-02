@@ -828,9 +828,6 @@ static void test_experimental_gate(void)
         NULL
     };
     static const char *bad_sig[] = {
-#ifdef PQC_ENABLE_SIG_FNDSA
-        "FN-DSA-512",
-#endif
 #ifdef PQC_ENABLE_SIG_MAYO
         "MAYO-1",
 #endif

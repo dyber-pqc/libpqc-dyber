@@ -229,11 +229,10 @@ jobs:
         run: |
           if [ "${{ matrix.sanitizer }}" = "memory" ]; then
             # MSan with origins tracking is slow enough that the hash-heavy
-            # suites cannot finish: test_sig (SLH-DSA), test_security_audit
-            # (XMSS rebuilds a Merkle tree per signature, LMS builds 2^10
-            # leaves) and test_fndsa_quick (FN-DSA keygen). All three still
-            # run under ASan and UBSan above, so they are unchecked only by
-            # MSan. See the matching note in security.yml. The OpenSSL
+            # suites cannot finish: test_sig (SLH-DSA) and
+            # test_security_audit (XMSS rebuilds a Merkle tree per signature,
+            # LMS builds 2^10 leaves). Both still run under ASan and UBSan
+            # above, so they are unchecked only by MSan. See the matching note in security.yml. The OpenSSL
             # interop test (label "interop") signs with every SLH-DSA
             # parameter set through an instrumented tool and has its own job.
             # test_kat_slhdsa and test_kat_bike (300 BIKE key generations,
@@ -243,8 +242,13 @@ jobs:
             # 2^10-leaf XMSS trees, the same work that excludes
             # test_security_audit; it exceeds its 600 s limit under MSan and
             # runs in the KAT job and under ASan and UBSan.
+            # test_kat_fndsa (200 FN-DSA key generations and signatures)
+            # takes 22 minutes under MSan on a fast desktop, too close to
+            # its 30-minute limit on a runner; test_fndsa_quick runs the
+            # same code under MSan, and test_kat_fndsa runs in the KAT job
+            # and under ASan and UBSan.
             ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout 1800 \
-              --exclude-regex "test_sig|test_security_audit|test_fndsa_quick|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
+              --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
               --label-exclude interop
           else
             # The suites are independent; run them in parallel.

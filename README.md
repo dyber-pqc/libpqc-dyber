@@ -107,7 +107,7 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 |-----------|----------|----------------|--------------------|--------|
 | **ML-DSA** | FIPS 204 | 2, 3, 5 | Module-LWE | NIST Standardized (Aug 2024) |
 | **SLH-DSA** | FIPS 205 | 1, 3, 5 | Hash functions (stateless) | NIST Standardized (Aug 2024) |
-| **FN-DSA (Falcon)** | FIPS 206 (draft) | 1, 5 | NTRU lattices (hash-then-sign) | NIST Draft (~2027). Experimental: does not work yet, hidden by default |
+| **FN-DSA (Falcon)** | Falcon round 3 (FIPS 206 pending) | 1, 5 | NTRU lattices (hash-then-sign) | Selected by NIST; FIPS 206 is a draft |
 | **SPHINCS+** | — | 1, 3, 5 | Hash functions | Predecessor to SLH-DSA |
 | **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
 | **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate (round-2 reference, official KATs) |
@@ -166,12 +166,19 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | SLH-DSA-SHAKE-256s | 5 | 64 B | 128 B | 29,792 B | SHAKE variant |
 | SLH-DSA-SHAKE-256f | 5 | 64 B | 128 B | 49,856 B | SHAKE variant |
 
-#### FN-DSA / Falcon (FIPS 206 Draft) — Compact Lattice Signatures
+#### FN-DSA / Falcon round 3 (FIPS 206 pending) — Compact Lattice Signatures
 
 | Variant | NIST Level | Public Key | Secret Key | Signature |
 |---------|-----------|-----------|-----------|----------|
-| FN-DSA-512 | 1 | 897 B | 1,281 B | ~666 B |
-| FN-DSA-1024 | 5 | 1,793 B | 2,305 B | ~1,280 B |
+| FN-DSA-512 | 1 | 897 B | 1,281 B | ≤ 752 B (about 655 B) |
+| FN-DSA-1024 | 5 | 1,793 B | 2,305 B | ≤ 1,462 B (about 1,270 B) |
+
+FN-DSA-512 and FN-DSA-1024 are Falcon-512 and Falcon-1024 from round 3 of
+the NIST process and reproduce the official round 3 known-answer tests.
+FIPS 206 is still a draft; keys and signatures will change to follow it
+when it is final. Signatures are variable-length, in the Falcon compressed
+format (header byte, 40-byte nonce, compressed s2); the maximum is the one
+the Falcon reference API allows.
 
 #### Additional KEMs
 
@@ -1034,7 +1041,7 @@ libpqc-dyber/
 │   │   ├── sig/             Signature implementations
 │   │   │   ├── mldsa/       ML-DSA (FIPS 204)
 │   │   │   ├── slhdsa/      SLH-DSA (FIPS 205)
-│   │   │   ├── fndsa/       FN-DSA (FIPS 206 draft; experimental)
+│   │   │   ├── fndsa/       FN-DSA (Falcon round 3; FIPS 206 pending)
 │   │   │   ├── sphincsplus/ SPHINCS+
 │   │   │   ├── mayo/        MAYO
 │   │   │   ├── uov/         UOV

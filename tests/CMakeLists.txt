@@ -40,23 +40,16 @@ target_include_directories(test_integration PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_integration COMMAND test_integration)
 set_tests_properties(test_integration PROPERTIES TIMEOUT 30)
 
-# FN-DSA round trip. Key generation is a known failure (CHANGELOG.md), so
-# this is registered as an *expected* failure, judged by its output rather
-# than its exit status: it passes only if both parameter sets report the
-# known key-generation failure and no sanitizer reported an error. Plain
-# WILL_FAIL would also accept a crash. When FN-DSA key generation starts
-# working the KNOWN FAILURE lines disappear and this fails; then drop these
-# properties so the test checks the round trip normally.
+# FN-DSA round trip and encoding checks; tests/kat/test_kat_fndsa.c checks
+# the official KATs. Under 1 s normally, about a minute under MSan with
+# origin tracking, where test_kat_fndsa takes over 20 minutes.
 add_executable(test_fndsa_quick unit/test_fndsa_quick.c)
 target_link_libraries(test_fndsa_quick PRIVATE pqc_static)
 target_include_directories(test_fndsa_quick PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_fndsa_quick COMMAND test_fndsa_quick)
 set_tests_properties(test_fndsa_quick PROPERTIES
-    TIMEOUT 120
-    LABELS known-failure
-    PASS_REGULAR_EXPRESSION "KNOWN FAILURE: FN-DSA-512 key generation[^\n]*\nKNOWN FAILURE: FN-DSA-1024 key generation"
-    FAIL_REGULAR_EXPRESSION "Sanitizer|runtime error:|PASS: |FAIL: "
-    SKIP_REGULAR_EXPRESSION "FN-DSA not in this build")
+    TIMEOUT 600
+    SKIP_RETURN_CODE 77)
 
 # BIKE against the official round 4 KATs (see tests/kat/test_kat_bike.c).
 # Labelled "kat": regenerates the NIST response files and compares hashes.
@@ -140,6 +133,18 @@ if(PQC_ENABLE_SIG_SNOVA)
         ${CMAKE_CURRENT_SOURCE_DIR}/../src)
     add_test(NAME test_kat_snova COMMAND test_kat_snova)
     set_tests_properties(test_kat_snova PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# FN-DSA against the official Falcon round 3 KATs (see
+# tests/kat/test_kat_fndsa.c).
+if(PQC_ENABLE_SIG_FNDSA)
+    add_executable(test_kat_fndsa kat/test_kat_fndsa.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_fndsa PRIVATE pqc_static)
+    target_include_directories(test_kat_fndsa PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_fndsa COMMAND test_kat_fndsa)
+    set_tests_properties(test_kat_fndsa PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).

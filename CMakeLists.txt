@@ -182,13 +182,14 @@ endif()
 if(PQC_ENABLE_SIG_FNDSA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/fndsa/fndsa.c
-        src/core/sig/fndsa/fft.c
-        src/core/sig/fndsa/sampler.c
-        src/core/sig/fndsa/ntru_solve.c
-        src/core/sig/fndsa/codec.c
-        src/core/sig/fndsa/keygen.c
-        src/core/sig/fndsa/sign.c
-        src/core/sig/fndsa/vrfy.c
+        src/core/sig/fndsa/ref/codec.c
+        src/core/sig/fndsa/ref/common.c
+        src/core/sig/fndsa/ref/fft.c
+        src/core/sig/fndsa/ref/fpr.c
+        src/core/sig/fndsa/ref/keygen.c
+        src/core/sig/fndsa/ref/rng.c
+        src/core/sig/fndsa/ref/sign.c
+        src/core/sig/fndsa/ref/vrfy.c
     )
 endif()
 if(PQC_ENABLE_SIG_SPHINCSPLUS)
@@ -366,8 +367,8 @@ if(WIN32)
         endif()
     endif()
 else()
-    # Link math library on non-Windows platforms (for floor, cos, sin, sqrt in FN-DSA)
-    # and the thread library for pthread_once (src/core/common/once.h).
+    # Link the math library on non-Windows platforms, and the thread
+    # library for pthread_once (src/core/common/once.h).
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
     if(PQC_BUILD_STATIC)
