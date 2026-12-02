@@ -145,6 +145,10 @@ static inline gf16_t gf16m_det3(gf16m_t entry, int i0, int i1, int i2, int j0, i
                 gf16_get_mul(get_gf16m(entry, j1, i1), get_gf16m(entry, j2, i0)))));
 }
 
+/* libpqc-dyber: only compiled for rank 5, its only caller. For the smaller
+ * ranks it indexed past the matrix in code that never runs, which static
+ * analysis (CodeQL) reports as possible overflows. */
+#if rank == 5
 static inline gf16_t gf16m_det5(gf16m_t entry) {
     uint8_t a012 = gf16m_det3(entry, 0, 1, 2, 0, 1, 2);
     uint8_t b012 = gf16_get_add(
@@ -208,6 +212,7 @@ static inline gf16_t gf16m_det5(gf16m_t entry) {
         gf16_get_mul(a134, b134) ^
         gf16_get_mul(a234, b234);
 }
+#endif /* rank == 5 */
 
 /**
  * gf16m_det

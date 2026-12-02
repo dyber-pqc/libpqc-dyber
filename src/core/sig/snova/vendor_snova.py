@@ -73,6 +73,15 @@ for f in FILES:
     assert '__attribute__' not in s, f
     if not s.endswith('\n'):
         s += '\n'   # snova.c lacks one; clang -Wpedantic flags it
+    if f == 'gf16_matrix_inline.h':
+        # gf16m_det5() has one caller, under #elif rank == 5; compile it
+        # only then, so it does not index past smaller matrices.
+        s = sub_once(s, 'static inline gf16_t gf16m_det5(gf16m_t entry) {\n',
+                     '/* libpqc-dyber: only compiled for rank 5, its only caller. For the smaller\n * ranks it indexed past the matrix in code that never runs, which static\n * analysis (CodeQL) reports as possible overflows. */\n#if rank == 5\nstatic inline gf16_t gf16m_det5(gf16m_t entry) {\n',
+                     'gf16_matrix_inline.h: det5 start')
+        s = sub_once(s, '        gf16_get_mul(a234, b234);\n}\n',
+                     '        gf16_get_mul(a234, b234);\n}\n#endif /* rank == 5 */\n',
+                     'gf16_matrix_inline.h: det5 end')
     if f == 'ct_functions.c':
         s = sub_once(s, '#include <string.h>\n',
                      '#include <string.h>\n#include "core/common/mem_internal.h"\n',

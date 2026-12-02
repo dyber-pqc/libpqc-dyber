@@ -9,7 +9,8 @@
  * sign and verify, and verification must reject:
  *   - a different message,
  *   - the signature with one bit flipped (three positions),
- *   - the public key with one bit flipped,
+ *   - the public key with a bit flipped in each of eight bytes, and
+ *     another key pair's public key,
  *   - the signature truncated by one byte.
  * A stateful scheme must also advance its secret key: a second signature
  * must verify and differ from the first.
@@ -148,10 +149,33 @@ static int run_sig(const char *name)
         s1[pos] ^= 0x01;
     }
 
-    pk[pk_len / 2] ^= 0x01;
-    bad |= accepted(sig, name, "a public key with one bit changed",
+    /*
+     * A changed public key. One flipped bit is not enough for the
+     * multivariate schemes: it changes one coefficient of one equation,
+     * and when the signature's matching variables are zero (for UOV over
+     * GF(256), about one signature in 128) that equation's value does not
+     * change. One bit in each of eight bytes spread across the key makes
+     * a miss negligible for every scheme.
+     */
+    for (int k = 0; k < 8; k++)
+        pk[(pk_len * (size_t)(2 * k + 1)) / 16] ^= 0x01;
+    bad |= accepted(sig, name, "a public key with eight bits changed",
                     message, sizeof(message), s1, len1, pk);
-    pk[pk_len / 2] ^= 0x01;
+    for (int k = 0; k < 8; k++)
+        pk[(pk_len * (size_t)(2 * k + 1)) / 16] ^= 0x01;
+
+    /* Another key pair's public key. */
+    {
+        uint8_t *pk2 = calloc(1, pk_len), *sk2 = calloc(1, sk_len);
+        if (pk2 && sk2 && pqc_sig_keygen(sig, pk2, sk2) == PQC_OK)
+            bad |= accepted(sig, name, "another key pair's public key",
+                            message, sizeof(message), s1, len1, pk2);
+        else {
+            fprintf(stderr, "  %s: second key generation failed\n", name);
+            bad = 1;
+        }
+        free(pk2); free(sk2);
+    }
 
     bad |= accepted(sig, name, "a signature truncated by one byte",
                     message, sizeof(message), s1, len1 - 1, pk);

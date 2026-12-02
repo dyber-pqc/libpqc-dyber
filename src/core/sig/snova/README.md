@@ -77,6 +77,10 @@ the experimental gate (`pqc_set_experimental(1)`).
   MSVC rejects them and the portable code does not depend on them.
 - A final newline is added to `snova.c`, which lacked one (clang
   `-Wpedantic`).
+- `gf16m_det5()` in `gf16_matrix_inline.h` is compiled only when
+  `rank == 5`, its only caller's condition. For the smaller ranks used
+  here it was never called, but indexed past the matrix, which CodeQL
+  reported as possible buffer overflows.
 - `snova_set_zero()` in `ct_functions.c` wipes through `pqc_memzero()`.
   The reference relied on the function being in a separate object file
   so that the compiler could not drop the `memset`; here every file is

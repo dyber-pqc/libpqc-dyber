@@ -24,6 +24,9 @@
  * PQC_TEST_SKIP_SLOW_KEYGEN=1 skips it: the MemorySanitizer and Valgrind
  * jobs set that, since at their slowdown it would take most of an hour.
  * test_kat_mceliece_* exercise it in full under ASan and UBSan.
+ *
+ * PQC_TEST_TRIALS=N (1 to 3) lowers the number of trials for every KEM;
+ * the MemorySanitizer and Valgrind jobs use 1.
  */
 
 #include <stdio.h>
@@ -124,12 +127,16 @@ int main(void)
 
     int run_experimental = env_flag("PQC_TEST_EXPERIMENTAL");
     int skip_slow = env_flag("PQC_TEST_SKIP_SLOW_KEYGEN");
+    int max_trials = TRIALS;
+    const char *tv = getenv("PQC_TEST_TRIALS");
+    if (tv && atoi(tv) >= 1 && atoi(tv) < TRIALS)
+        max_trials = atoi(tv);
     int count = pqc_kem_algorithm_count();
     int tested = 0, skipped = 0, failures = 0;
 
     printf("libpqc-dyber KEM round-trip and tamper tests\n");
     printf("============================================\n");
-    printf("%d registered KEMs, %d trials each\n\n", count, TRIALS);
+    printf("%d registered KEMs, up to %d trials each\n\n", count, max_trials);
 
     for (int i = 0; i < count; i++) {
         const char *name = pqc_kem_algorithm_name(i);
@@ -154,7 +161,7 @@ int main(void)
             continue;
         }
 
-        int trials = slow_keygen(name) ? 1 : TRIALS;
+        int trials = slow_keygen(name) ? 1 : max_trials;
         tested++;
         if (run_kem(name, trials, &errors) != trials || errors) {
             fprintf(stderr, "  FAIL: %s\n", name);
