@@ -430,13 +430,28 @@ static int self_test(void)
         ok &= second == NO_LOCK;
         unlock_key(second);
 #else
-        /* fcntl() locks only exclude other processes: ask a child. */
-        int status = 0;
-        pid_t pid = fork();
-        if (pid == 0)
-            _exit(lock_key(key) == NO_LOCK ? 0 : 1);
-        ok &= pid > 0 && waitpid(pid, &status, 0) == pid &&
-              WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        /*
+         * fcntl() locks only exclude other processes: ask a child. It
+         * answers through a pipe rather than its exit status, which tools
+         * such as Valgrind may replace with their own.
+         */
+        int fds[2], status = 0;
+        char answer = 0;
+        pid_t pid = -1;
+        if (pipe(fds) == 0) {
+            pid = fork();
+            if (pid == 0) {
+                char refused = lock_key(key) == NO_LOCK ? 'y' : 'n';
+                close(fds[0]);
+                if (write(fds[1], &refused, 1) != 1) _exit(1);
+                _exit(0);
+            }
+            close(fds[1]);
+            if (pid > 0 && read(fds[0], &answer, 1) != 1) answer = 0;
+            close(fds[0]);
+            if (pid > 0) (void)waitpid(pid, &status, 0);
+        }
+        ok &= pid > 0 && answer == 'y';
 #endif
         unlock_key(held);
     }
