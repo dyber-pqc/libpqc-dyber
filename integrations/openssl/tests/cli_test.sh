@@ -20,6 +20,7 @@
 # and a self-signed X.509 certificate made and verified with req/verify.
 set -u
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 MODDIR=${1:?usage: cli_test.sh MODULES_DIR [OPENSSL]}
 OPENSSL=${2:-openssl}
 export OPENSSL_MODULES="$MODDIR"
@@ -134,7 +135,7 @@ for alg in ML-DSA-44 ML-DSA-65 ML-DSA-87 SLH-DSA-SHA2-128f SLH-DSA-SHAKE-128f; d
 done
 
 # The example configuration file loads both providers and prefers ours.
-CNF="$(cd "$(dirname "$0")/.." && pwd)/openssl.cnf.example"
+CNF="$HERE/../openssl.cnf.example"
 check "openssl.cnf.example loads the provider" \
     env OPENSSL_CONF="$CNF" "$OPENSSL" list -providers
 grep -q "pqc_provider" "$W/out" || bad "openssl.cnf.example: pqc_provider not loaded"
