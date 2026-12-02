@@ -354,7 +354,7 @@ endif()
 # Interoperability with an independent implementation (OpenSSL >= 3.5).
 # Labelled "interop", not "kat": it needs an external OpenSSL, and returns
 # 77 (skipped) where that OpenSSL lacks ML-DSA / SLH-DSA.
-add_executable(pqc_sig_tool interop/pqc_sig_tool.c)
+add_executable(pqc_sig_tool interop/pqc_sig_tool.c interop/interop_io.c)
 target_link_libraries(pqc_sig_tool PRIVATE pqc_static)
 target_include_directories(pqc_sig_tool PRIVATE ${PQC_INCLUDE_DIRS})
 find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -367,6 +367,21 @@ if(Python3_Interpreter_FOUND AND PQC_OPENSSL_EXECUTABLE)
                      --openssl ${PQC_OPENSSL_EXECUTABLE})
     set_tests_properties(test_openssl_interop PROPERTIES
                          TIMEOUT 900 LABELS interop SKIP_RETURN_CODE 77)
+endif()
+
+# ML-KEM and its key encodings against OpenSSL >= 3.5, Go's crypto/mlkem
+# and liboqs (tests/interop/*_interop.py, .github/workflows/interop.yml).
+add_executable(pqc_kem_tool interop/pqc_kem_tool.c interop/interop_io.c)
+target_link_libraries(pqc_kem_tool PRIVATE pqc_static)
+target_include_directories(pqc_kem_tool PRIVATE ${PQC_INCLUDE_DIRS})
+if(Python3_Interpreter_FOUND AND PQC_OPENSSL_EXECUTABLE)
+    add_test(NAME test_openssl_kem_interop
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/interop/openssl_kem_interop.py
+                     $<TARGET_FILE:pqc_kem_tool>
+                     --openssl ${PQC_OPENSSL_EXECUTABLE})
+    set_tests_properties(test_openssl_kem_interop PROPERTIES
+                         TIMEOUT 600 LABELS interop SKIP_RETURN_CODE 77)
 endif()
 
 # Constant-time check (ctgrind). Run through tests/ct/run_ctgrind.py, which

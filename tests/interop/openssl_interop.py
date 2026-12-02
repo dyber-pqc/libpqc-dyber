@@ -13,10 +13,14 @@ directions against an independent implementation:
   1. libpqc keygen + sign     -> OpenSSL verifies   (empty and non-empty ctx)
   2. OpenSSL sign with our key -> libpqc verifies   (empty and non-empty ctx)
   3. a signature made under one ctx is rejected under another, by both
+  4. keys exchanged as DER made by libpqc's own encoder
+     (include/pqc/encoding.h): ours in the seed, expanded and both forms
+     of RFC 9881 loaded by OpenSSL, and OpenSSL's keys in each form it
+     writes loaded by libpqc, signing and verifying both ways
 
-Our raw keys are wrapped in SPKI / PKCS#8 (draft-ietf-lamps-dilithium-
-certificates and RFC 9909 encodings), so (2) also has OpenSSL load our
-expanded secret key.
+In 1-3 our raw keys are wrapped in SPKI / PKCS#8 here (RFC 9881 and RFC
+9909 encodings), independently of libpqc's encoder, so (2) also has
+OpenSSL load our expanded secret key.
 
 usage: openssl_interop.py PATH_TO_pqc_sig_tool [--openssl PATH] [--only SUBSTR]
 Exit 0 if every check passes, 1 on any failure, 77 if OpenSSL lacks the
@@ -112,6 +116,7 @@ def main():
         if not ok:
             failures += 1
         print("  [%s] %s" % ("PASS" if ok else "FAIL", what))
+        return ok
 
     with tempfile.TemporaryDirectory() as d:
         def f(name):
@@ -176,6 +181,75 @@ def main():
                      "-sigfile", f("sig1"), "-pkeyopt",
                      "hexcontext-string:" + ctx_b.hex()])
             check(r.returncode != 0, "OpenSSL rejects it too")
+
+        # 4. Keys exchanged as DER written and read by libpqc's own
+        #    encoder (include/pqc/encoding.h), in every private-key form
+        #    of RFC 9881 / RFC 9909, and OpenSSL's keys in every form it
+        #    writes. The SLH-DSA encoding is the same for all twelve sets,
+        #    so two fast ones stand for them.
+        der_algs = [x for x in ALGS if x[0].startswith("ML-DSA")] + \
+            [x for x in ALGS if x[0] in ("SLH-DSA-SHA2-128f", "SLH-DSA-SHAKE-128f")]
+        for ours, theirs, arc, wrapped in der_algs:
+            if (a.only and a.only not in ours) or ours in skipped:
+                continue
+            print("%s, DER keys" % ours)
+            mldsa = ours.startswith("ML-DSA")
+            for fmt in ("seed", "expanded", "both") if mldsa else ("expanded",):
+                r = run([a.tool, "keygen-der", ours, fmt, f("pk.der"), f("sk.der")])
+                if r.returncode != 0:
+                    check(False, "libpqc keygen-der (%s): %s"
+                          % (fmt, r.stderr.decode().strip()))
+                    continue
+                r = run([a.openssl, "pkey", "-inform", "DER", "-in", f("sk.der"),
+                         "-pubout", "-outform", "DER", "-out", f("pk2.der")])
+                check(r.returncode == 0 and
+                      open(f("pk.der"), "rb").read() == open(f("pk2.der"), "rb").read(),
+                      "OpenSSL reads our %s PKCS#8; its SPKI is ours" % fmt)
+                r = run([a.tool, "sign-der", f("sk.der"), f("msg"), ctx_a.hex(), f("sig1")])
+                r2 = run([a.openssl, "pkeyutl", "-verify", "-rawin", "-pubin",
+                          "-keyform", "DER", "-inkey", f("pk.der"), "-in", f("msg"),
+                          "-sigfile", f("sig1"), "-pkeyopt",
+                          "hexcontext-string:" + ctx_a.hex()])
+                check(r.returncode == 0 and r2.returncode == 0,
+                      "libpqc sign-der (%s) -> OpenSSL verify" % fmt)
+                r = run([a.openssl, "pkeyutl", "-sign", "-rawin", "-keyform", "DER",
+                         "-inkey", f("sk.der"), "-in", f("msg"), "-out", f("sig2"),
+                         "-pkeyopt", "hexcontext-string:" + ctx_a.hex()])
+                r2 = run([a.tool, "verify-der", f("pk.der"), f("msg"), ctx_a.hex(),
+                          f("sig2")])
+                check(r.returncode == 0 and r2.returncode == 0,
+                      "OpenSSL signs with our %s PKCS#8 -> libpqc verify-der" % fmt)
+
+            r = run([a.openssl, "genpkey", "-algorithm", theirs, "-out", f("o.pem")])
+            r2 = run([a.openssl, "pkey", "-in", f("o.pem"), "-pubout",
+                      "-outform", "DER", "-out", f("opk.der")])
+            if not check(r.returncode == 0 and r2.returncode == 0,
+                         "OpenSSL genpkey and SPKI"):
+                continue
+            forms = [("seed-only", "seed"), ("priv-only", "expanded"),
+                     ("seed-priv", "both")] if mldsa else [(None, "expanded")]
+            for ofmt, form in forms:
+                cmd = [a.openssl, "pkey", "-in", f("o.pem"), "-outform", "DER",
+                       "-out", f("osk.der")]
+                if ofmt:
+                    cmd += ["-provparam", "ml-dsa.output_formats=" + ofmt]
+                r = run(cmd)
+                if not check(r.returncode == 0, "OpenSSL writes %s" % (ofmt or "its key")):
+                    continue
+                r = run([a.tool, "info", f("osk.der")])
+                check(r.returncode == 0 and r.stdout.decode().split() == [ours, form],
+                      "libpqc reads OpenSSL's %s as %s" % (ofmt or "key", form))
+                r = run([a.tool, "sign-der", f("osk.der"), f("msg"), "-", f("sig3")])
+                r2 = run([a.openssl, "pkeyutl", "-verify", "-rawin", "-pubin",
+                          "-keyform", "DER", "-inkey", f("opk.der"), "-in", f("msg"),
+                          "-sigfile", f("sig3")])
+                check(r.returncode == 0 and r2.returncode == 0,
+                      "libpqc signs with OpenSSL's %s -> OpenSSL verify" % form)
+            r = run([a.openssl, "pkeyutl", "-sign", "-rawin", "-inkey", f("o.pem"),
+                     "-in", f("msg"), "-out", f("sig4")])
+            r2 = run([a.tool, "verify-der", f("opk.der"), f("msg"), "-", f("sig4")])
+            check(r.returncode == 0 and r2.returncode == 0,
+                  "OpenSSL signs -> libpqc verify-der with OpenSSL's SPKI")
 
     print("\n%d checks, %d failures, %d algorithms skipped"
           % (checks, failures, len(skipped)))
