@@ -84,6 +84,17 @@ namespace Dyber.PQC
             NativeMethods.pqc_sig_is_enabled(algorithm) != 0;
 
         /// <summary>
+        /// Initialise the native library (idempotent).
+        /// </summary>
+        /// <exception cref="InvalidOperationException">If pqc_init() fails.</exception>
+        public static void Init()
+        {
+            int rc = NativeMethods.pqc_init();
+            if (rc != 0)
+                throw new InvalidOperationException($"pqc_init failed with status {rc}");
+        }
+
+        /// <summary>
         /// Returns the library version string.
         /// </summary>
         public static string GetVersion()
