@@ -1,0 +1,32 @@
+{
+  "_comment": "Third-party code in this repository, for tools/sbom.py. Add an entry when code is vendored or adapted. 'paths' are files or directories relative to the repository root.",
+  "components": [
+    {
+      "name": "hqc-reference",
+      "version": "5.1.0",
+      "supplier": "HQC team",
+      "download": "https://gitlab.com/pqc-hqc/hqc/-/archive/v5.1.0/hqc-v5.1.0.tar.gz",
+      "license": "LicenseRef-Public-Domain",
+      "relationship": "vendored",
+      "paths": ["src/core/kem/hqc/ref"]
+    },
+    {
+      "name": "pq-crystals-kyber",
+      "version": "NOASSERTION",
+      "supplier": "CRYSTALS team",
+      "download": "https://github.com/pq-crystals/kyber",
+      "license": "CC0-1.0 OR Apache-2.0",
+      "relationship": "adapted",
+      "paths": ["src/core/kem/mlkem"]
+    },
+    {
+      "name": "pq-crystals-dilithium",
+      "version": "NOASSERTION",
+      "supplier": "CRYSTALS team",
+      "download": "https://github.com/pq-crystals/dilithium",
+      "license": "CC0-1.0 OR Apache-2.0",
+      "relationship": "adapted",
+      "paths": ["src/core/sig/mldsa"]
+    }
+  ]
+}

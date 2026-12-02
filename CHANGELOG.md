@@ -7,7 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The algorithm registries were not thread-safe on first use.**
+  - `pqc_kem_register_all()` and `pqc_sig_register_all()`, which run
+    lazily on the first lookup, set their "initialized" flag before
+    registering anything. A second thread arriving meanwhile searched a
+    half-filled table, so `pqc_sig_new("ML-DSA-65")` could return NULL and
+    the algorithm counts could be short. `pqc_init()` did not register, so
+    calling it first did not help.
+  - Registration now runs exactly once, with other callers waiting
+    (`src/core/common/once.h`: `pthread_once`, or `InitOnceExecuteOnce` on
+    Windows). The library links the platform thread library on POSIX.
+  - `test_registry_threads` makes the first registry calls from 16
+    threads at once.
+  - Found through the Rust bindings' parallel tests.
+
 ### Added
+
+- Packages for the bindings:
+  - **Python** `pqc-dyber`: wheels that bundle the compiled library, one
+    per platform (Linux x86-64 and ARM64, macOS x86-64 and arm64,
+    Windows x86-64).
+  - **Rust** `pqc-dyber`: a crate that carries the C sources.
+  - Both are versioned with the library and built and tested by
+    `.github/workflows/publish-bindings.yml`. It publishes them with
+    trusted publishing (no stored tokens) once the registries are set up;
+    see `docs/RELEASING.md`.
+- Continuous fuzzing with ClusterFuzzLite:
+  - every pull request that touches the library, 10 minutes under ASan
+    and UBSan;
+  - daily, an hour under ASan, UBSan and MSan.
+
+  OSS-Fuzz project files are in `fuzzing/oss-fuzz/`.
+- An ABI check against the latest release (`.github/workflows/abi.yml`,
+  libabigail). An incompatible change fails without the version bump
+  `docs/STABILITY.md` requires.
+- An SPDX SBOM for each release (`tools/sbom.py`, `third_party.json`),
+  attached to the release and attested. The release workflow also checks
+  that the tag is signed: a warning, or an error once
+  `REQUIRE_SIGNED_TAGS` is set.
+- Docs:
+  - `docs/STABILITY.md`: API, ABI and format stability policy;
+  - `docs/RELEASING.md`: release process and one-time registry setup;
+  - `docs/assurance/`: audit scope and NIST CAVP readiness.
 
 - `test_kat_wycheproof` (label `kat`): Project Wycheproof vectors for the
   hybrids' classical primitives: 518 X25519, 210 Ed25519, 262 ECDSA P-256

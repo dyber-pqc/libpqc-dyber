@@ -1,0 +1,78 @@
+name: ABI check
+
+# Compares the shared library's ABI (public headers in include/pqc) with the
+# latest release, using libabigail's abidiff. The policy (docs/STABILITY.md):
+#
+#   - a patch release (0.3.1 -> 0.3.2) must not change the ABI incompatibly;
+#   - an incompatible change needs at least a minor bump while the major
+#     version is 0 (0.3.x -> 0.4.0), and a major bump from 1.0 on.
+#
+# Compatible additions (new functions) are reported but never fail.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'include/**'
+      - 'src/**'
+      - 'CMakeLists.txt'
+      - 'VERSION'
+      - '.github/workflows/abi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  abidiff:
+    name: ABI against the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build abigail-tools
+      - name: Build both versions
+        run: |
+          set -euo pipefail
+          base=$(git tag --list 'v*' --sort=-version:refname | head -n1)
+          echo "base=$base" >> "$GITHUB_ENV"
+          git worktree add ../base "$base"
+          for side in base head; do
+            src=$([ "$side" = base ] && echo ../base || echo .)
+            cmake -S "$src" -B "build-$side" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+              -DCMAKE_C_FLAGS="-g -Og" -DPQC_BUILD_SHARED=ON -DPQC_BUILD_STATIC=OFF \
+              -DPQC_BUILD_TESTS=OFF -DPQC_BUILD_BENCHMARKS=OFF -DPQC_BUILD_CLI=OFF
+            cmake --build "build-$side"
+          done
+      - name: Compare
+        run: |
+          set -uo pipefail
+          lib() { find "$1" -maxdepth 2 -name 'libpqc.so.*.*.*' | head -n1; }
+          abidiff --headers-dir1 ../base/include/pqc --headers-dir2 include/pqc \
+            --drop-private-types "$(lib build-base)" "$(lib build-head)" | tee abidiff.txt
+          rc=${PIPESTATUS[0]}
+          bv=${base#v}; hv=$(tr -d '[:space:]' < VERSION)
+          IFS=. read -r bmaj bmin _ <<< "$bv"; IFS=. read -r hmaj hmin _ <<< "$hv"
+          if [ $((rc & 1)) -ne 0 ] || [ $((rc & 2)) -ne 0 ]; then
+            echo "::error::abidiff failed (exit $rc)"; exit 1
+          fi
+          if [ $((rc & 8)) -ne 0 ]; then
+            if [ "$hmaj" -gt "$bmaj" ] || { [ "$bmaj" -eq 0 ] && [ "$hmin" -gt "$bmin" ]; }; then
+              echo "::notice::incompatible ABI change, allowed by the version bump $bv -> $hv"
+            else
+              echo "::error::incompatible ABI change against $base without the version bump docs/STABILITY.md requires ($bv -> $hv)"
+              exit 1
+            fi
+          elif [ $((rc & 4)) -ne 0 ]; then
+            echo "::notice::compatible ABI change against $base (see the log)"
+          else
+            echo "no ABI change against $base"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: abidiff
+          path: abidiff.txt
