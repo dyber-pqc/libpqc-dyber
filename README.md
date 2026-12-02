@@ -194,6 +194,10 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | FrodoKEM | 640-SHAKE | 1 | 9,616 B | 19,888 B | 9,720 B | 16 B |
 | FrodoKEM | 976-SHAKE | 3 | 15,632 B | 31,296 B | 15,744 B | 24 B |
 | FrodoKEM | 1344-SHAKE | 5 | 21,520 B | 43,088 B | 21,632 B | 32 B |
+| NTRU | HPS-2048-509 | 1 | 699 B | 935 B | 699 B | 32 B |
+| NTRU | HPS-2048-677 | 3 | 930 B | 1,234 B | 930 B | 32 B |
+| NTRU | HPS-4096-821 | 5 | 1,230 B | 1,590 B | 1,230 B | 32 B |
+| NTRU | HRSS-701 | 3 | 1,138 B | 1,450 B | 1,138 B | 32 B |
 
 #### Additional Signatures
 
@@ -1017,7 +1021,7 @@ libpqc-dyber/
 │   │   │   ├── bike/        BIKE
 │   │   │   ├── mceliece/    Classic McEliece
 │   │   │   ├── frodo/       FrodoKEM
-│   │   │   ├── ntru/        NTRU
+│   │   │   ├── ntru/        NTRU (round 3 reference, ref/)
 │   │   │   └── ntruprime/   NTRU-Prime
 │   │   ├── sig/             Signature implementations
 │   │   │   ├── mldsa/       ML-DSA (FIPS 204)

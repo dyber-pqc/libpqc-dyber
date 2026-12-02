@@ -136,10 +136,10 @@ endif()
 if(PQC_ENABLE_KEM_NTRU)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/ntru/ntru.c
-        src/core/kem/ntru/owcpa.c
-        src/core/kem/ntru/poly.c
-        src/core/kem/ntru/pack.c
-        src/core/kem/ntru/sample.c
+        src/core/kem/ntru/ntruhps2048509.c
+        src/core/kem/ntru/ntruhps2048677.c
+        src/core/kem/ntru/ntruhps4096821.c
+        src/core/kem/ntru/ntruhrss701.c
     )
 endif()
 if(PQC_ENABLE_KEM_NTRUPRIME)

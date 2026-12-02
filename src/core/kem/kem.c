@@ -65,7 +65,7 @@ static void kem_register_all_once(void) {
     pqc_kem_frodo_register();
 #endif
 #ifdef PQC_ENABLE_KEM_NTRU
-    REGISTER_EXPERIMENTAL(pqc_kem_ntru_register());
+    pqc_kem_ntru_register();
 #endif
 #ifdef PQC_ENABLE_KEM_NTRUPRIME
     pqc_kem_ntruprime_register();

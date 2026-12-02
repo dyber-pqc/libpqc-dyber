@@ -668,10 +668,6 @@ static void test_kem_implicit_rejection(void)
                 check(memcmp(ss2, ss3, ss_len) == 0, label);
             }
             free(ss3);
-        } else if (strncmp(algs[a], "NTRU-", 5) == 0) {
-            /* NTRU does not round-trip yet (see CHANGELOG known issues). */
-            printf("  SKIP  %s rejection-secret checks (does not round-trip)\n",
-                   algs[a]);
         } else {
             snprintf(label, sizeof(label),
                      "%s: valid ciphertext decapsulates to the encapsulated secret",
@@ -829,8 +825,6 @@ static void test_experimental_gate(void)
 #ifdef PQC_ENABLE_KEM_MCELIECE
         "Classic-McEliece-348864",
 #endif
-#ifdef PQC_ENABLE_KEM_NTRU
-        "NTRU-HPS-2048-509",
 #endif
         NULL
     };
