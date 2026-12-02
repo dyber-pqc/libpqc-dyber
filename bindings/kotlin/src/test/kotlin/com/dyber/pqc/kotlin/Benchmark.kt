@@ -5,11 +5,11 @@
  *
  * Kotlin binding benchmarks for all PQC algorithms.
  * Uses System.nanoTime() and measureTimeMillis for timing.
+ * Not a unit test: run its main() to print CSV.
  */
 
-package com.dyber.pqc
+package com.dyber.pqc.kotlin
 
-import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.system.measureNanoTime
 
@@ -41,7 +41,7 @@ fun computeStats(samples: DoubleArray): Stats {
     return Stats(min, max, mean, median, stddev, opsPerSec)
 }
 
-fun csvRow(algo: String, op: String, iters: Int, s: Stats, pkSize: Long, skSize: Long) {
+fun csvRow(algo: String, op: String, iters: Int, s: Stats, pkSize: Int, skSize: Int) {
     println("kotlin,$algo,$op,$iters," +
         "%.6f,%.6f,%.6f,%.6f,%.6f,%.1f,%d,%d".format(
             s.min, s.max, s.mean, s.median, s.stddev, s.opsPerSec, pkSize, skSize))
@@ -64,7 +64,7 @@ fun main(args: Array<String>) {
     // KEM benchmarks
     for (name in PqcLibrary.kemAlgorithmNames()) {
         val iters = adjustedIters(name, baseIters)
-        val kem = Kem(name)
+        val kem = KEM(name)
         val pkSize = kem.publicKeySize
         val skSize = kem.secretKeySize
 
@@ -81,7 +81,7 @@ fun main(args: Array<String>) {
         samples = DoubleArray(iters) { timerMs { kem.decaps(ct, sk) } }
         csvRow(name, "decaps", iters, computeStats(samples), pkSize, skSize)
 
-        kem.free()
+        kem.close()
     }
 
     // Signature benchmarks
@@ -98,15 +98,19 @@ fun main(args: Array<String>) {
         csvRow(name, "keygen", iters, computeStats(samples), pkSize, skSize)
 
         val (pk, sk) = sig.keygen()
-        samples = DoubleArray(iters) { timerMs { sig.sign(msg, sk) } }
+        samples = DoubleArray(iters) { timerMs { signOnce(sig, msg, sk) } }
         csvRow(name, "sign(1KB)", iters, computeStats(samples), pkSize, skSize)
 
-        val signature = sig.sign(msg, sk)
+        val signature = signOnce(sig, msg, sk)
         samples = DoubleArray(iters) { timerMs { sig.verify(msg, signature, pk) } }
         csvRow(name, "verify(1KB)", iters, computeStats(samples), pkSize, skSize)
 
-        sig.free()
+        sig.close()
     }
 
     PqcLibrary.cleanup()
 }
+
+/** Stateful schemes advance [sk] in place; stateless ones leave it unchanged. */
+fun signOnce(sig: Signature, msg: ByteArray, sk: ByteArray): ByteArray =
+    if (sig.isStateful) sig.signStateful(msg, sk) else sig.sign(msg, sk)

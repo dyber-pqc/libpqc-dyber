@@ -2,10 +2,19 @@
  * libpqc-dyber - Post-Quantum Cryptography Library
  * Copyright (c) 2024-2026 Dyber, Inc.
  * SPDX-License-Identifier: Apache-2.0 OR MIT
+ *
+ * Kotlin binding. It wraps the Java binding (package com.dyber.pqc), whose
+ * sources are compiled into this module, and loads the same JNI library,
+ * libpqc_jni, built by ../java/build-jni.sh:
+ *
+ *   sh ../java/build-jni.sh            # needs an installed libpqc
+ *   gradle test                        # or: gradle test -Ppqc.jni.dir=<dir>
  */
 
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    kotlin("jvm") version "1.9.22"
+    kotlin("jvm") version "2.1.21"
     `java-library`
     `maven-publish`
 }
@@ -17,9 +26,13 @@ repositories {
     mavenCentral()
 }
 
+sourceSets {
+    main {
+        java.srcDir("../java/src/main/java")
+    }
+}
+
 dependencies {
-    // Uses the Java JNI bindings from the Java binding module
-    implementation(project(":bindings:java"))
     testImplementation(kotlin("test"))
 }
 
@@ -29,11 +42,22 @@ java {
 }
 
 kotlin {
-    jvmToolchain(11)
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
+    }
 }
+
+// Directory holding libpqc_jni (default: where build-jni.sh puts it).
+val jniDir: String = (findProperty("pqc.jni.dir") as String?)
+    ?: file("../java").absolutePath
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("java.library.path", jniDir)
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 publishing {
