@@ -54,6 +54,8 @@ static pqc_status_t frodo_variant_decaps(uint8_t *ss, const uint8_t *ct, const u
     return PQC_OK;
 }
 
+#include "core/common/mem_internal.h"
+
 const pqc_kem_vtable_t FRODO_NS(vtable) = {
     .algorithm_name     = FRODO_VTABLE_NAME,
     .security_level     = FRODO_SECURITY_LEVEL,
@@ -65,4 +67,5 @@ const pqc_kem_vtable_t FRODO_NS(vtable) = {
     .keygen             = frodo_variant_keygen,
     .encaps             = frodo_variant_encaps,
     .decaps             = frodo_variant_decaps,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(FRODO_STACK_KIB),
 };

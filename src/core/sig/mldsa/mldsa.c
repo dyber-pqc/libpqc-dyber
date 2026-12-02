@@ -557,6 +557,10 @@ MLDSA_EXTRA_OPS(mldsa87, &PQC_MLDSA_87)
 /*  Registration                                                       */
 /* ================================================================= */
 
+/* Stack the dispatcher wipes after keygen and signing: ML-DSA-87 signing
+ * uses about 114 KiB (test_zeroize, docs/zeroization.md). */
+#define MLDSA_STACK_WIPE PQC_STACK_WIPE_KIB(121)
+
 static const pqc_sig_vtable_t mldsa_vtables[] = {
     {
         .algorithm_name     = "ML-DSA-44",
@@ -566,6 +570,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .public_key_size    = PQC_MLDSA44_PUBLICKEYBYTES,
         .secret_key_size    = PQC_MLDSA44_SECRETKEYBYTES,
         .max_signature_size = PQC_MLDSA44_SIGBYTES,
+        .stack_wipe_bytes   = MLDSA_STACK_WIPE,
         .keygen             = mldsa44_keygen,
         .seed_size          = PQC_MLDSA_SEEDBYTES,
         .keygen_from_seed   = mldsa44_keygen_seed,
@@ -584,6 +589,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .public_key_size    = PQC_MLDSA65_PUBLICKEYBYTES,
         .secret_key_size    = PQC_MLDSA65_SECRETKEYBYTES,
         .max_signature_size = PQC_MLDSA65_SIGBYTES,
+        .stack_wipe_bytes   = MLDSA_STACK_WIPE,
         .keygen             = mldsa65_keygen,
         .seed_size          = PQC_MLDSA_SEEDBYTES,
         .keygen_from_seed   = mldsa65_keygen_seed,
@@ -602,6 +608,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .public_key_size    = PQC_MLDSA87_PUBLICKEYBYTES,
         .secret_key_size    = PQC_MLDSA87_SECRETKEYBYTES,
         .max_signature_size = PQC_MLDSA87_SIGBYTES,
+        .stack_wipe_bytes   = MLDSA_STACK_WIPE,
         .keygen             = mldsa87_keygen,
         .seed_size          = PQC_MLDSA_SEEDBYTES,
         .keygen_from_seed   = mldsa87_keygen_seed,

@@ -7,6 +7,133 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+This release replaces most of the library's hand-written cryptography with
+code that is either formally verified or the algorithm designers' own,
+checks every shipped algorithm against independent test vectors and for
+constant-time execution under gcc and clang, and adds the standard hybrids,
+key formats and interoperability that let it work with other software.
+**Keys, ciphertexts and signatures change for many algorithms; read
+"Breaking changes" before upgrading.**
+
+### Security
+
+- **Timing leaks introduced by clang.** In builds made with clang at -O2,
+  the compiler turned branch-free code into branches on secret data in
+  BIKE, HQC and Streamlined NTRU Prime decapsulation and in Classic
+  McEliece, FN-DSA and UOV key generation. The constant-time gate only ran
+  gcc, so this was not seen; BIKE and HQC were in the gate. Fixed with
+  value barriers (`src/core/common/ct_barrier.h`) without changing any
+  output; the gate now also runs clang -O2.
+- **FN-DSA:** gcc -O2 compiled the branch-free mask in `fpr_floor()` into a
+  branch on the Gaussian sampler's secret centre. Fixed. FN-DSA's
+  secret-key checks also stopped at the first bad coefficient; they now
+  check every coefficient.
+- **FrodoKEM was not FrodoKEM.** It matched none of the official
+  known-answer files (the `-AES` variants did not use AES, among other
+  differences) and did not interoperate with any other implementation. It
+  is replaced by the FrodoKEM team's reference code; see below.
+- **Out-of-bounds reads in the bindings** on inputs shorter than the
+  algorithm's key, ciphertext or signature size: Node.js, `pqc-cli`, C++,
+  Ruby, Perl, PHP, R and the MATLAB MEX file now check input lengths.
+- **The algorithm registries were not thread-safe on first use** (see
+  Fixed).
+- **Zeroization.** Secret temporaries are wiped on every exit path,
+  including errors; failed operations zero their secret outputs; and after
+  each key generation, encapsulation, decapsulation and signing the stack
+  the algorithm used is zeroed (`docs/zeroization.md`).
+- **RNG.** Kernel sources only (`getrandom`, `getentropy`,
+  `BCryptGenRandom`), complete reads, no silent truncation of requests over
+  4 GiB on Windows, and no deadlock in a child after `fork()`.
+- **XMSS** returns `PQC_ERROR_ALLOC` instead of publishing a key with an
+  all-zero root, or a signature for an index whose state was not advanced,
+  when memory runs out.
+
+### Breaking changes
+
+- Keys, ciphertexts and signatures change for: FrodoKEM, LMS (key
+  derivation now follows RFC 8554 Appendix A), and Classic McEliece, NTRU,
+  Streamlined NTRU Prime, FN-DSA, MAYO, UOV, CROSS and SNOVA (now the
+  designers' reference implementations). Regenerate keys for these.
+  ML-KEM, ML-DSA, SLH-DSA, HQC, BIKE and XMSS are unchanged from 0.3.2.
+- The shared library exports only the `PQC_API` functions (67 of them);
+  it exported every internal symbol before. Programs that called internal
+  functions will not link.
+- A failed signing call zeroes the signature buffer and sets its length to
+  0; a failed key generation zeroes both key buffers.
+- Bindings: Kotlin and Scala classes move to `com.dyber.pqc.kotlin` and
+  `com.dyber.pqc.scalaapi`; MATLAB handles are opaque IDs and byte inputs
+  must be exact-length `uint8`; PHP and Ruby raise dedicated exception
+  classes; the C++ binding throws on wrong-sized inputs; `@dyber/pqc`
+  needs Node 20.17+ and CMake to install.
+- The OpenSSL provider's TLS groups are removed (they used wrong mappings
+  and pre-standard code points and could never complete a handshake).
+
+### Added
+
+- **Standard hybrids:** the TLS 1.3 groups `X25519MLKEM768` and
+  `SecP256r1MLKEM768` (RFC 10024), `X-Wing`
+  (draft-connolly-cfrg-xwing-kem-11), and Composite ML-DSA (RFC 10073:
+  `MLDSA44-Ed25519-SHA512`, `MLDSA44-ECDSA-P256-SHA256`,
+  `MLDSA65-Ed25519-SHA512`, `MLDSA65-ECDSA-P256-SHA512`). Each is checked
+  against the specification's published vectors (RFC 10024 against ACVP,
+  RFC 7748, CAVP and Wycheproof vectors for each half), and the TLS groups
+  were cross-checked with OpenSSL 3.5. The old custom hybrids still work
+  but are deprecated (`docs/algorithms/hybrids.md`).
+- **Key formats:** `pqc_kem_keygen_from_seed()` / `pqc_sig_keygen_from_seed()`
+  for the standard seeds (ML-KEM d||z, ML-DSA xi, SLH-DSA), and
+  `include/pqc/encoding.h`: SubjectPublicKeyInfo and PKCS#8 for ML-KEM
+  (RFC 9935), ML-DSA (RFC 9881) and SLH-DSA (RFC 9909), with strict DER
+  and key-consistency checks, tested against every example key in those
+  RFCs (`docs/guides/key-formats.md`).
+- **Pre-hash and external-mu signing:** HashML-DSA and HashSLH-DSA with all
+  twelve FIPS-approved hash functions (`pqc_sig_sign_prehash`,
+  `pqc_sig_sign_digest` and their verify counterparts), and ML-DSA external
+  mu (`pqc_sig_compute_mu`, `pqc_sig_sign_mu`, `pqc_sig_verify_mu`),
+  validated against NIST ACVP pre-hash, external-mu and internal-interface
+  vectors.
+- **Stateful signatures:** a reserve-then-sign API for LMS and XMSS
+  (`pqc_sig_stateful_*`) that stores the advanced key through a caller's
+  persist callback before releasing any signature, so a crash or restart
+  cannot reuse a one-time key; new status `PQC_ERROR_STATE_PERSIST_FAILED`
+  (`docs/stateful-signatures.md`).
+- **Interoperability tests in CI:** ML-KEM, ML-DSA and SLH-DSA against
+  OpenSSL 3.5 in both directions (keys exchanged as DER), and ML-KEM
+  against Go `crypto/mlkem` and liboqs.
+- **OpenSSL 3 provider** (`integrations/openssl`) that works end to end on
+  OpenSSL 3.0 to 3.5: every algorithm the library provides, key files and
+  X.509 certificates for ML-KEM, ML-DSA and SLH-DSA, checked against ACVP
+  vectors and OpenSSL 3.5's own implementations.
+- **Packaging:** a CMake package (`find_package(libpqc-dyber CONFIG)`), a
+  pkg-config file, and vcpkg, Conan, Homebrew and Debian recipes, each
+  built in CI (`packaging/`).
+- **Every language binding built and tested in CI** (`bindings.yml`):
+  assembly (x86-64, AArch64), C++, C#, Dart, Go, Java, Kotlin, MATLAB and
+  Octave, Node.js, Perl, PHP, Python, R, Ruby, Rust, Scala, the shell CLI,
+  Swift and TypeScript. The Perl, R, Swift, Kotlin, Scala and TypeScript
+  bindings, and the Node addon's npm package, did not build or work before.
+- `pqc_algorithm_info()`, declared since the first release but never
+  defined.
+- `docs/threat-model.md`, an API reference checked for completeness in CI
+  (`docs/Doxyfile`), `GOVERNANCE.md`, a rewritten `CONTRIBUTING.md`, and
+  `docs/openssf-best-practices.md`.
+
+### Changed
+
+- **ML-KEM and ML-DSA are mlkem-native and mldsa-native v2.1.0** (PQ Code
+  Package), vendored unmodified, portable C. Their C code is proved
+  memory-safe and free of integer overflow with CBMC. Formats, the FIPS 203
+  input checks and FIPS 204 context and hedged signing are unchanged, and
+  every NIST ACVP vector still passes. A monthly workflow re-runs the
+  upstream proofs.
+- **FrodoKEM** is the FrodoKEM team's reference code (PQCrypto-LWEKE v1.0,
+  eFrodoKEM = NIST round 3) and reproduces the official KATs.
+- **LMS** derives one-time keys and the randomizer C as in RFC 8554
+  Appendix A, and reproduces RFC 8554 Test Case 2's key and signature.
+- **Constant time:** every shipped algorithm except the experimental SNOVA
+  is in the ctgrind gate, under gcc -O2 and clang -O2 (blocking) and on
+  ARM64 (advisory). A weekly dudect-style timing test reports Welch
+  t-statistics for decapsulation and signing.
+
 ### Changed: the experimental algorithm families now implement their specifications
 
 The hand-written code for Classic McEliece, NTRU, Streamlined NTRU Prime,

@@ -39,6 +39,7 @@
  * from the seed for every signature, as section 3.2 step 3 describes.
  */
 
+#include "core/common/mem_internal.h"
 #include <string.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -497,6 +498,7 @@ pqc_status_t pqc_composite_mldsa_verify(
         .sign_stateful = NULL,                                                 \
         .sign_ctx   = SUFFIX##_sign_ctx,                                       \
         .verify_ctx = SUFFIX##_verify_ctx,                                     \
+        .stack_wipe_bytes = PQC_STACK_WIPE_KIB(121),                           \
     };
 
 /* Sizes: RFC 10073 Appendix A (the ECDSA signature sizes are maximums). */

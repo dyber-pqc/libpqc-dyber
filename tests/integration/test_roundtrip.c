@@ -10,6 +10,32 @@
 #include <stdlib.h>
 #include <string.h>
 #include "pqc/pqc.h"
+#include "pqc/pqc_config.h"
+#include "pqc/hybrid.h"
+
+/* Whether name is one of the hybrids the library lists (the standard
+ * hybrids, e.g. X25519MLKEM768, have no '+' in their names). */
+static int listed_hybrid_kem(const char *name)
+{
+#if defined(PQC_ENABLE_HYBRID)
+    for (int i = 0; i < pqc_hybrid_kem_count(); i++)
+        if (strcmp(pqc_hybrid_kem_name(i), name) == 0) return 1;
+#else
+    (void)name;
+#endif
+    return 0;
+}
+
+static int listed_hybrid_sig(const char *name)
+{
+#if defined(PQC_ENABLE_HYBRID)
+    for (int i = 0; i < pqc_hybrid_sig_count(); i++)
+        if (strcmp(pqc_hybrid_sig_name(i), name) == 0) return 1;
+#else
+    (void)name;
+#endif
+    return 0;
+}
 
 int main(void) {
     pqc_init();
@@ -47,7 +73,7 @@ int main(void) {
                 (info.type != PQC_ALG_TYPE_KEM &&
                  info.type != PQC_ALG_TYPE_HYBRID_KEM) ||
                 info.security_level != pqc_kem_security_level(k) ||
-                (info.type == PQC_ALG_TYPE_HYBRID_KEM) != (strchr(n, '+') != NULL)) {
+                (info.type == PQC_ALG_TYPE_HYBRID_KEM) != listed_hybrid_kem(n)) {
                 printf("FAIL: pqc_algorithm_info(\"%s\")\n", n);
                 bad = 1;
             }
@@ -58,8 +84,7 @@ int main(void) {
             PQC_SIG *s = pqc_sig_new(n);
             pqc_alg_type_t want = !s ? PQC_ALG_TYPE_SIG
                 : pqc_sig_is_stateful(s) ? PQC_ALG_TYPE_SIG_STATEFUL
-                : (strstr(n, "+Ed25519") || strstr(n, "+P256"))
-                    ? PQC_ALG_TYPE_HYBRID_SIG : PQC_ALG_TYPE_SIG;
+                : listed_hybrid_sig(n) ? PQC_ALG_TYPE_HYBRID_SIG : PQC_ALG_TYPE_SIG;
             if (pqc_algorithm_info(n, &info) != PQC_OK || !s ||
                 strcmp(info.name, n) != 0 || !info.enabled ||
                 info.type != want ||

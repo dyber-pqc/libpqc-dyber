@@ -11,4 +11,7 @@
 #define USE_AES128_FOR_A
 #define FRODO_VTABLE_NAME    PQC_KEM_FRODO_640_AES
 #define FRODO_SECURITY_LEVEL PQC_SECURITY_LEVEL_1
+/* Stack the dispatcher wipes after each operation: measured up to
+ * about 93 KiB with clang (test_zeroize); with headroom. */
+#define FRODO_STACK_KIB      112
 #include "frodo_variant.inc"

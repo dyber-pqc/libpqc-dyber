@@ -201,8 +201,12 @@ static void test_kems(void)
             check(name, "keygen", op_kem_keygen);
             check(name, "encaps", op_kem_encaps);
             check(name, "decaps", op_kem_decaps);
-            /* The implicit-rejection path of a tampered ciphertext. */
-            g_ct[0] ^= 1;
+            /* The implicit-rejection path of a tampered ciphertext. The
+             * byte is in the middle: for the hybrids that is the ML-KEM
+             * part, whereas the first byte of a SecP256r1MLKEM768
+             * ciphertext is the P-256 point prefix, which is rejected
+             * openly as malformed, not implicitly. */
+            g_ct[pqc_kem_ciphertext_size(g_kem) / 2] ^= 1;
             check(name, "decaps*", op_kem_decaps);
         } else {
             printf("FAIL %s: allocation\n", name);
