@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "pqc/common.h"
 #include "lms_params.h"
 
 #ifdef __cplusplus
@@ -63,6 +64,21 @@ int hss_compute_root_and_path(uint8_t *root, uint8_t *auth_path,
 
 int hss_compute_root(uint8_t *root, const uint8_t *I,
                      const uint8_t *seed, int h);
+
+/* ------------------------------------------------------------------ */
+/* LMS verification for an explicit height (lms.c)                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * RFC 8554 Algorithm 6 for a tree of height h whose public key must carry
+ * LMS typecode expected_lms_type and LM-OTS typecode LMOTS_SHA256_N32_W8.
+ * The registered parameter sets call it with their own height; the
+ * RFC 8554 known-answer test calls it with h = 5.
+ */
+pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
+                             const uint8_t *sig, size_t siglen,
+                             const uint8_t *pk, int h,
+                             uint32_t expected_lms_type);
 
 #ifdef __cplusplus
 }

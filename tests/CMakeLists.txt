@@ -121,6 +121,38 @@ if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
         TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
+# LMS verification against the RFC 8554 Appendix F test cases
+# (tests/kat/lms_rfc8554.txt). Calls the internal lms_verify_impl(), so it
+# needs the source tree and LMS compiled in. Labelled "kat".
+if(PQC_ENABLE_SIG_LMS)
+    add_executable(test_kat_lms_rfc8554 kat/test_kat_lms_rfc8554.c)
+    target_link_libraries(test_kat_lms_rfc8554 PRIVATE pqc_static)
+    target_include_directories(test_kat_lms_rfc8554 PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_lms_rfc8554
+             COMMAND test_kat_lms_rfc8554
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/lms_rfc8554.txt)
+    set_tests_properties(test_kat_lms_rfc8554 PROPERTIES
+        TIMEOUT 120 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
+# Project Wycheproof vectors for the hybrids' classical halves: X25519,
+# Ed25519, ECDSA P-256 and ECDH P-256 (tests/kat/wycheproof). Needs the
+# internal headers. Labelled "kat".
+if(PQC_ENABLE_HYBRID)
+    add_executable(test_kat_wycheproof kat/test_kat_wycheproof.c)
+    target_link_libraries(test_kat_wycheproof PRIVATE pqc_static)
+    target_include_directories(test_kat_wycheproof PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_wycheproof
+             COMMAND test_kat_wycheproof
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/wycheproof)
+    set_tests_properties(test_kat_wycheproof PROPERTIES
+        TIMEOUT 300 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
 # Security audit regression tests.
 # Needs the internal source tree for the address/parameter invariants.
 add_executable(test_security_audit unit/test_security_audit.c)
