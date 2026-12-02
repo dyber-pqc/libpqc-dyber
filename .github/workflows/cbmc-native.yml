@@ -1,0 +1,101 @@
+# Rerun the CBMC proofs of the vendored mlkem-native and mldsa-native.
+#
+# src/core/kem/mlkem/mlkem-native and src/core/sig/mldsa/mldsa-native are
+# copied unmodified from the v2.1.0 releases (see the README.md next to
+# each). This workflow
+#   1. downloads both release archives, checks their SHA-256 against the
+#      values recorded in vendor_mlkem.py / vendor_mldsa.py, and checks
+#      with `vendor_*.py --check` that the vendored files are byte-for-byte
+#      the release's, and
+#   2. runs each release's CBMC proofs, per parameter set, in the release's
+#      own Nix environment (the CBMC, solver and litani versions its proofs
+#      were developed with), so a green run means the proofs hold for
+#      exactly the code this library compiles.
+#
+# The proofs take hours and a lot of memory, so this runs monthly and on
+# demand rather than on every push; step 1 alone is cheap and catches any
+# local edit to the vendored code.
+name: CBMC proofs (mlkem-native, mldsa-native)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 5 * *"
+
+permissions:
+  contents: read
+
+env:
+  MLKEM_NATIVE_URL: https://codeload.github.com/pq-code-package/mlkem-native/tar.gz/refs/tags/v2.1.0
+  MLKEM_NATIVE_SHA256: ae8d178cc14c15721644898cbe36234a434568306e8d5e3000e36b538f41d598
+  MLDSA_NATIVE_URL: https://codeload.github.com/pq-code-package/mldsa-native/tar.gz/refs/tags/v2.1.0
+  MLDSA_NATIVE_SHA256: 6983c47f9df878dc327d09bf512ccbf092b8077f8dcde8c7c4c43935f5220a5f
+
+jobs:
+  vendored-matches-release:
+    name: Vendored code matches the releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Download and check the release archives
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/upstream"
+          curl -fsSL -o "$RUNNER_TEMP/upstream/mlkem.tar.gz" "$MLKEM_NATIVE_URL"
+          curl -fsSL -o "$RUNNER_TEMP/upstream/mldsa.tar.gz" "$MLDSA_NATIVE_URL"
+          echo "$MLKEM_NATIVE_SHA256  $RUNNER_TEMP/upstream/mlkem.tar.gz" | sha256sum -c
+          echo "$MLDSA_NATIVE_SHA256  $RUNNER_TEMP/upstream/mldsa.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/upstream/mlkem.tar.gz" -C "$RUNNER_TEMP/upstream"
+          tar -xzf "$RUNNER_TEMP/upstream/mldsa.tar.gz" -C "$RUNNER_TEMP/upstream"
+      - name: Compare with src/core/kem/mlkem/mlkem-native
+        run: python3 -I src/core/kem/mlkem/vendor_mlkem.py --check "$RUNNER_TEMP/upstream/mlkem-native-2.1.0"
+      - name: Compare with src/core/sig/mldsa/mldsa-native
+        run: python3 -I src/core/sig/mldsa/vendor_mldsa.py --check "$RUNNER_TEMP/upstream/mldsa-native-2.1.0"
+
+  proofs:
+    name: CBMC (${{ matrix.lib }}, ${{ matrix.set }})
+    needs: vendored-matches-release
+    runs-on: ubuntu-latest
+    # GitHub-hosted runners stop a job at six hours.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lib: mlkem-native, set: "2", flag: --mlkem-parameter-set }
+          - { lib: mlkem-native, set: "3", flag: --mlkem-parameter-set }
+          - { lib: mlkem-native, set: "4", flag: --mlkem-parameter-set }
+          - { lib: mldsa-native, set: "44", flag: --mldsa-parameter-set }
+          - { lib: mldsa-native, set: "65", flag: --mldsa-parameter-set }
+          - { lib: mldsa-native, set: "87", flag: --mldsa-parameter-set }
+    steps:
+      - name: Download and check the release archive
+        env:
+          LIB: ${{ matrix.lib }}
+        run: |
+          set -euo pipefail
+          if [ "$LIB" = mlkem-native ]; then
+            url="$MLKEM_NATIVE_URL"; sum="$MLKEM_NATIVE_SHA256"
+          else
+            url="$MLDSA_NATIVE_URL"; sum="$MLDSA_NATIVE_SHA256"
+          fi
+          curl -fsSL -o "$RUNNER_TEMP/upstream.tar.gz" "$url"
+          echo "$sum  $RUNNER_TEMP/upstream.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/upstream.tar.gz" -C "$RUNNER_TEMP"
+          # The proof scripts ask git for the tree's root
+          # (proofs/cbmc/list_proofs.sh), and a flake inside a git work
+          # tree only sees the files git knows about.
+          cd "$RUNNER_TEMP/$LIB-2.1.0"
+          git init -q
+          git add -A
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Run the proofs
+        working-directory: ${{ runner.temp }}/${{ matrix.lib }}-2.1.0
+        env:
+          FLAG: ${{ matrix.flag }}
+          SET: ${{ matrix.set }}
+        run: |
+          nix develop .#cbmc --command ./scripts/tests cbmc "$FLAG" "$SET"
