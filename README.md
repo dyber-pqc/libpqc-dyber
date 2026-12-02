@@ -228,20 +228,21 @@ Build from **`main`**. It is the default branch and the only one that
 receives security fixes.
 
 - **Do not build from the `release/*` branches** (`release/0.3.0`,
-  `release/0.3.1`). They are frozen snapshots of past releases and are
-  not patched.
+  `release/0.3.1`, `release/0.3.2`, ...). They are frozen snapshots of
+  past releases and are not patched.
 - **0.3.1 and earlier have two signature verification flaws:**
   - LMS signatures were accepted with the wrong typecodes.
   - XMSS did not follow RFC 8391.
 
-  Both are fixed on `main`. XMSS keys made with 0.3.1 or earlier must be
-  regenerated. See the [CHANGELOG](CHANGELOG.md) for details.
+  Both are fixed in 0.3.2 and on `main`. XMSS keys made with 0.3.1 or
+  earlier must be regenerated. See the [CHANGELOG](CHANGELOG.md) for
+  details.
 - Other branches (`fix/*`, `security/*`, `packaging/*`) exist only for
   pull requests. Do not depend on them.
 
-To pin a known version, check out a release tag (for example `v0.3.1`)
-rather than a `release/*` branch. Note that 0.3.1 and earlier include
-the flaws listed above.
+To pin a known version, check out a release tag (for example `v0.3.2`)
+rather than a `release/*` branch. Do not use 0.3.1 or earlier because
+of the flaws listed above.
 
 ### Prebuilt binaries and container image
 
