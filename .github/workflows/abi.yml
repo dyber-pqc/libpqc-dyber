@@ -54,8 +54,21 @@ jobs:
           set +e
           set -uo pipefail
           lib() { find "$1" -maxdepth 2 -name 'libpqc.so.*.*.*' | head -n1; }
+          # The ABI is the PQC_API functions of include/pqc (docs/STABILITY.md).
+          # The library also exports its internal functions, which change
+          # freely, so abidiff is limited to the public ones, taken from both
+          # versions' headers (so a removed public function still counts).
+          {
+            echo '[abi_whitelist]'
+            grep -h -o -E 'PQC_API[^;]*\bpqc_[a-z0-9_]+[[:space:]]*\(' \
+                ../base/include/pqc/*.h include/pqc/*.h \
+              | grep -o -E 'pqc_[a-z0-9_]+[[:space:]]*\($' | tr -d '( ' | sort -u \
+              | sed 's/^/  /'
+          } > public-symbols.txt
+          echo "$(($(wc -l < public-symbols.txt) - 1)) public functions"
           abidiff --headers-dir1 ../base/include/pqc --headers-dir2 include/pqc \
-            --drop-private-types "$(lib build-base)" "$(lib build-head)" | tee abidiff.txt
+            --drop-private-types --kmi-whitelist public-symbols.txt \
+            "$(lib build-base)" "$(lib build-head)" | tee abidiff.txt
           rc=${PIPESTATUS[0]}
           bv=${base#v}; hv=$(tr -d '[:space:]' < VERSION)
           IFS=. read -r bmaj bmin _ <<< "$bv"; IFS=. read -r hmaj hmin _ <<< "$hv"
