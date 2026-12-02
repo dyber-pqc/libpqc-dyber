@@ -61,7 +61,7 @@ const PQC_KEM_ALG_INFO pqc_kem_algorithms[] = {
     { "sntrup761",              PQC_KEM_NTRUPRIME_SNTRUP761,    128 },
     { "sntrup857",              PQC_KEM_NTRUPRIME_SNTRUP857,    192 },
     { "sntrup953",              PQC_KEM_NTRUPRIME_SNTRUP953,    192 },
-    { "sntrup1013",             PQC_KEM_NTRUPRIME_SNTRUP1013,   256 },
+    { "sntrup1013",             PQC_KEM_NTRUPRIME_SNTRUP1013,   192 },
     { "sntrup1277",             PQC_KEM_NTRUPRIME_SNTRUP1277,   256 },
     /* Hybrid KEMs */
     { "ML-KEM-768+X25519",      PQC_KEM_HYBRID_MLKEM768_X25519, 192 },

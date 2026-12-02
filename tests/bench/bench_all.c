@@ -39,10 +39,9 @@ static const char *bench_skip_list[] = {
     "Classic-McEliece-6688128", "Classic-McEliece-6688128f",
     "Classic-McEliece-6960119", "Classic-McEliece-6960119f",
     "Classic-McEliece-8192128", "Classic-McEliece-8192128f",
-    /* KEM: NTRU/NTRUPrime buffer overflows */
+    /* KEM: NTRU buffer overflows */
     "NTRU-HPS-2048-509", "NTRU-HPS-2048-677",
     "NTRU-HPS-4096-821", "NTRU-HRSS-701",
-    "sntrup761", "sntrup857", "sntrup953", "sntrup1013", "sntrup1277",
     /* KEM: Hybrid not wired */
     "ML-KEM-768+X25519", "ML-KEM-1024+P256",
     /* SIG: FN-DSA keygen issues */

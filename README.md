@@ -21,11 +21,11 @@
 
 ---
 
-**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
+**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, Streamlined NTRU Prime, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
 
-Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
+Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
 
-**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, and HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md).
+**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md), and Streamlined NTRU Prime is the NTRU Prime team's NIST round-3 reference implementation, vendored with the changes listed in [`src/core/kem/ntruprime/README.md`](src/core/kem/ntruprime/README.md).
 
 ---
 
@@ -73,7 +73,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 
 ## Features
 
-- **NIST standards** — ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC (selected by NIST, FIPS 207 pending) and BIKE checked against their official known-answer tests
+- **NIST standards** — ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC (selected by NIST, FIPS 207 pending), BIKE and Streamlined NTRU Prime checked against their official known-answer tests
 - **Every security level** — all parameter sets of each working family
 - **20 language bindings** — C, C++, C#, Go, Rust, Java, Python, JavaScript, TypeScript, PHP, Ruby, Swift, Kotlin, Scala, Dart, Perl, R, MATLAB, Shell CLI, ASM. CI builds and tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI; the others are untested
 - **Cross-platform** — Linux (x86_64, ARM64), macOS (x86_64, Apple Silicon), Windows (MSVC, MinGW) and FreeBSD, all in CI; other C11 platforms best-effort
@@ -99,7 +99,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 | **Classic McEliece** | — | 1, 3, 5 | Binary Goppa codes | Experimental: does not work yet, hidden by default |
 | **FrodoKEM** | — | 1, 3, 5 | Unstructured LWE | Research |
 | **NTRU** | — | 1, 3, 5 | NTRU lattices | Experimental: does not work yet, hidden by default |
-| **NTRU-Prime** | — | 1, 3, 5 | Streamlined NTRU Prime | Experimental: does not work yet, hidden by default |
+| **NTRU-Prime** | NIST Round 3 (alternate) | 2, 3, 4, 5 | Streamlined NTRU Prime (Quotient NTRU, prime-degree ring) | Research |
 
 ### Digital Signature Schemes
 
@@ -183,6 +183,11 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | BIKE | BIKE-L1 | 1 | 1,541 B | 3,114 B | 1,573 B | 32 B |
 | BIKE | BIKE-L3 | 3 | 3,083 B | 6,198 B | 3,115 B | 32 B |
 | BIKE | BIKE-L5 | 5 | 5,122 B | 10,276 B | 5,154 B | 32 B |
+| NTRU Prime | sntrup761 | 2 | 1,158 B | 1,763 B | 1,039 B | 32 B |
+| NTRU Prime | sntrup857 | 3 | 1,322 B | 1,999 B | 1,184 B | 32 B |
+| NTRU Prime | sntrup953 | 4 | 1,505 B | 2,254 B | 1,349 B | 32 B |
+| NTRU Prime | sntrup1013 | 4 | 1,623 B | 2,417 B | 1,455 B | 32 B |
+| NTRU Prime | sntrup1277 | 5 | 2,067 B | 3,059 B | 1,847 B | 32 B |
 | Classic McEliece | 348864 | 1 | 261,120 B | 6,492 B | 128 B | 32 B |
 | Classic McEliece | 6688128 | 5 | 1,044,992 B | 13,932 B | 240 B | 32 B |
 | Classic McEliece | 8192128 | 5 | 1,357,824 B | 14,120 B | 240 B | 32 B |
@@ -858,9 +863,14 @@ this for the algorithms in [`tests/ct/ct_gate.txt`](tests/ct/ct_gate.txt):
   share the signing code but take too long under Valgrind for every
   commit)
 
-The remaining families are not yet functionally correct, so a timing
-result for them would mean nothing; they are hidden unless the caller
-opts in with `pqc_set_experimental(1)`. See the Known issues in
+Streamlined NTRU Prime reproduces its official known-answer tests but
+is not yet in the gate: it has not been through a ctgrind run. Its key
+generation retries until a random g is invertible mod 3, a branch on
+secret-derived data that ctgrind can be expected to report; it reveals
+only how many candidates were discarded. The remaining families are not
+yet functionally correct, so a timing result for them would mean
+nothing; they are hidden unless the caller opts in with
+`pqc_set_experimental(1)`. See the Known issues in
 [CHANGELOG.md](CHANGELOG.md).
 
 A clean ctgrind run covers the code paths it exercised, in the build it
@@ -1075,7 +1085,7 @@ libpqc-dyber/
 ### What's the difference between libpqc-dyber and liboqs?
 
 Both implement post-quantum algorithms, but libpqc-dyber:
-- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA and HQC build on the public-domain reference implementations (see Provenance above)
+- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA, HQC and Streamlined NTRU Prime build on the public-domain reference implementations (see Provenance above)
 - Uses NIST FIPS standard names (ML-KEM, ML-DSA, etc.)
 - Provides 20 language bindings (CI tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI)
 - Has zero external dependencies
@@ -1116,9 +1126,11 @@ FN-DSA key generation fails and MAYO and SNOVA signatures do not verify.
 As of 0.3.0, CI checks ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA
 (FIPS 205) against NIST's ACVP test vectors, and ML-DSA and SLH-DSA
 against OpenSSL 3.5 in both directions; BIKE reproduces its official
-round 4 known-answer tests, and as of 0.3.1 HQC reproduces the official
-HQC v5.1 known-answer tests. The hash layer and the classical hybrid
-primitives are checked against published vectors, and these algorithms
+round 4 known-answer tests, as of 0.3.1 HQC reproduces the official
+HQC v5.1 known-answer tests, and Streamlined NTRU Prime (sntrup761 to
+sntrup1277) reproduces the official NIST round-3 known-answer tests. The
+hash layer and the classical hybrid primitives are checked against
+published vectors, and these algorithms, except Streamlined NTRU Prime,
 are checked for constant-time execution (see Security). Passing NIST's
 test vectors is not the same as a CAVP or CMVP certificate: the library
 has not been through formal validation.

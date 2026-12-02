@@ -832,9 +832,6 @@ static void test_experimental_gate(void)
 #ifdef PQC_ENABLE_KEM_NTRU
         "NTRU-HPS-2048-509",
 #endif
-#ifdef PQC_ENABLE_KEM_NTRUPRIME
-        "sntrup761",
-#endif
         NULL
     };
     static const char *bad_sig[] = {
