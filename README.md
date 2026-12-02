@@ -21,9 +21,9 @@
 
 **libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
 
-Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
+Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). SNOVA is hidden too: SNOVA-24-5-4 and SNOVA-25-8-3 reproduce the official round 2 known-answer tests, but SNOVA-28-17-3 is not a SNOVA parameter set. The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
 
-**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, and HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md).
+**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, and HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md). SNOVA is the SNOVA team's round 2 reference implementation (MIT licence), vendored with the changes listed in [`src/core/sig/snova/README.md`](src/core/sig/snova/README.md).
 
 ---
 
@@ -109,7 +109,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 | **SPHINCS+** | — | 1, 3, 5 | Hash functions | Predecessor to SLH-DSA |
 | **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
 | **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate. Experimental: does not work yet, hidden by default |
-| **SNOVA** | NIST Round 2 | 1, 3, 5 | Non-commutative ring UOV | Candidate. Experimental: does not work yet, hidden by default |
+| **SNOVA** | NIST Round 2 | 1 | Non-commutative ring UOV | Candidate. Round 2 reference code; 24-5-4 and 25-8-3 reproduce the official KATs. Experimental, hidden by default: 28-17-3 is not a SNOVA parameter set |
 | **CROSS** | NIST Round 2 | 1, 3, 5 | Restricted Syndrome Decoding | Candidate. Experimental: does not work yet, hidden by default |
 | **LMS** | RFC 8554 | — | Hash-based (stateful) | Standardized |
 | **XMSS** | RFC 8391 | — | Hash-based (stateful) | Standardized |
@@ -198,9 +198,9 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | UOV | UOV-Is | 1 | 278,432 B | 237,896 B | 96 B |
 | UOV | UOV-IIIs | 3 | 1,225,440 B | 1,044,320 B | 200 B |
 | UOV | UOV-Vs | 5 | 2,869,440 B | 2,436,704 B | 260 B |
-| SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 100 B |
-| SNOVA | 25-8-3 | 3 | 1,400 B | 48 B | 164 B |
-| SNOVA | 28-17-3 | 5 | 5,872 B | 64 B | 580 B |
+| SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 248 B |
+| SNOVA | 25-8-3 | 1 | 2,320 B | 48 B | 165 B |
+| SNOVA | 28-17-3 \* | — | 22,125 B | 48 B | 219 B |
 | CROSS | RSDP-128-fast | 1 | 77 B | 32 B | 12,912 B |
 | CROSS | RSDP-192-fast | 3 | 115 B | 48 B | 23,220 B |
 | CROSS | RSDP-256-fast | 5 | 153 B | 64 B | 37,088 B |
@@ -208,6 +208,12 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | LMS | SHA256-H20 | — | 56 B | 64 B | 5,380 B |
 | XMSS | SHA2-10-256 | — | 68 B | 2,573 B | 2,500 B |
 | XMSS | SHA2-20-256 | — | 68 B | 2,573 B | 2,820 B |
+
+\* Not a SNOVA parameter set: no SNOVA release defines (v, o, l) =
+(28, 17, 3), so it has no official known-answer tests and no assessed
+security level. The name still resolves (to the round 2 reference code at
+those dimensions) so that existing callers keep working; do not use it.
+See [`src/core/sig/snova/README.md`](src/core/sig/snova/README.md).
 
 ---
 
@@ -906,6 +912,8 @@ What CI checks today:
   keep the repository small)
 - BIKE against all 300 official round 4 known-answer vectors
   (`tests/kat/`)
+- SNOVA-24-5-4 and SNOVA-25-8-3 against all 200 official round 2
+  known-answer vectors (`tests/kat/`)
 - Published test vectors for the hash layer (FIPS 180-4, FIPS 202,
   RFC 4231) and the classical primitives in the hybrids (RFC 7748,
   RFC 8032, RFC 6979, NIST CAVP)
@@ -1073,7 +1081,7 @@ libpqc-dyber/
 ### What's the difference between libpqc-dyber and liboqs?
 
 Both implement post-quantum algorithms, but libpqc-dyber:
-- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA and HQC build on the public-domain reference implementations (see Provenance above)
+- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA, HQC and SNOVA build on the algorithm teams' reference implementations (see Provenance above)
 - Uses NIST FIPS standard names (ML-KEM, ML-DSA, etc.)
 - Provides 20 language bindings (CI tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI)
 - Has zero external dependencies
@@ -1107,7 +1115,8 @@ vectors and interoperate with OpenSSL.
 and there is no room in the secret key for cached traversal state.
 
 FN-DSA, MAYO and SNOVA were previously listed here and have been removed —
-FN-DSA key generation fails and MAYO and SNOVA signatures do not verify.
+FN-DSA key generation fails, MAYO signatures do not verify, and SNOVA is
+still experimental (see the note under the size tables).
 
 ### Is this production-ready?
 
@@ -1115,7 +1124,9 @@ As of 0.3.0, CI checks ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA
 (FIPS 205) against NIST's ACVP test vectors, and ML-DSA and SLH-DSA
 against OpenSSL 3.5 in both directions; BIKE reproduces its official
 round 4 known-answer tests, and as of 0.3.1 HQC reproduces the official
-HQC v5.1 known-answer tests. The hash layer and the classical hybrid
+HQC v5.1 known-answer tests. SNOVA-24-5-4 and SNOVA-25-8-3 reproduce the
+official SNOVA round 2 known-answer tests, but SNOVA stays experimental
+(see the note under the size tables) and is not constant time. The hash layer and the classical hybrid
 primitives are checked against published vectors, and these algorithms
 are checked for constant-time execution (see Security). Passing NIST's
 test vectors is not the same as a CAVP or CMVP certificate: the library

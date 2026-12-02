@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **SNOVA is the SNOVA team's round 2 reference implementation**
+  (breaking: SNOVA keys and signatures change, and so do some key
+  sizes). The hand-written code in `src/core/sig/snova` produced
+  signatures that never verified. It is replaced by the reference
+  implementation from the SNOVA NIST round 2 package (`SNOVA_Round2.zip`
+  in github.com/PQCLAB-SNOVA/NIST_Submissions, identical to commit
+  13182903755a of github.com/PQCLAB-SNOVA/SNOVA; MIT licence), vendored in
+  `src/core/sig/snova/ref` by `vendor_snova.py` with the changes listed in
+  `src/core/sig/snova/README.md`. Round 2 is the latest release that
+  defines (24, 5, 4) and (25, 8, 3); round 3 replaced every parameter
+  set. The build is the SSK, AES-CTR one, as in the official files
+  `PQCsignKAT_SNOVA_24_5_4_SSK.rsp` and `PQCsignKAT_SNOVA_25_8_3_SSK.rsp`.
+  - SNOVA-24-5-4: public key 1,016 B, secret key 48 B, signature 248 B
+    (was declared as 100 B in the README), category 1.
+  - SNOVA-25-8-3: public key 2,320 B (was 1,400 B), secret key 48 B,
+    signature 165 B, and category **1**, not 3 as registered before.
+  - SNOVA-28-17-3 **is not a SNOVA parameter set**: no SNOVA release
+    defines (28, 17, 3) (round 1 had (28, 17, 2)). The name still
+    resolves, to the reference code at those dimensions (public key
+    22,125 B, secret key 48 B, signature 219 B, was 5,872 / 64 / 219 B),
+    so existing callers keep working, but it has no official
+    known-answer tests and no assessed security level; it reports
+    category 1 (was 5) as a placeholder. Do not use it.
+
+  Because SNOVA-28-17-3 cannot be checked against anything, the SNOVA
+  family stays experimental (hidden unless `pqc_set_experimental(1)`).
+  The reference code is not constant time (table-based GF(16)
+  multiplication and a branching linear solve on secret data). The
+  OpenSSL provider reports 128-bit security for SNOVA-25-8-3 (was 192)
+  and, as a placeholder, SNOVA-28-17-3 (was 256).
+
+### Added
+
+- `tests/kat/test_kat_snova` (label `kat`) regenerates the official SNOVA
+  round 2 response files for SNOVA-24-5-4 and SNOVA-25-8-3, 100 vectors
+  each, with NIST's DRBG and compares their SHA-256 with the published
+  files' (github.com/PQCLAB-SNOVA/SNOVA_KAT, commit cdff5dee5c54); it also
+  checks that changed messages, signatures and public keys and truncated
+  signatures are rejected, for all three names.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes
