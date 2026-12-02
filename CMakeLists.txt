@@ -156,6 +156,9 @@ endif()
 
 # Signature sources
 set(PQC_SIG_SOURCES src/core/sig/sig.c src/core/sig/sig_prehash.c)
+# Reserve-then-sign context for LMS and XMSS (pqc_sig_stateful_*). Always
+# built, so the API exists in every configuration.
+list(APPEND PQC_SIG_SOURCES src/core/sig/sig_stateful.c)
 if(PQC_ENABLE_SIG_MLDSA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/mldsa/mldsa.c
