@@ -218,8 +218,9 @@ if(PQC_ENABLE_KEM_MLKEM OR PQC_ENABLE_SIG_MLDSA)
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/mlkem_acvp.txt
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/mldsa_acvp.txt
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/mldsa_acvp_internal.txt)
+    # Under a second optimised, about four minutes under MSan with origins.
     set_tests_properties(test_kat_internal_api PROPERTIES
-        TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
+        TIMEOUT 1200 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 if(PQC_ENABLE_SIG_SLHDSA)
     # One signing vector per parameter set here: all 168 take minutes even
