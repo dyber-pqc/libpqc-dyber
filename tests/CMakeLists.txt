@@ -260,6 +260,10 @@ endif()
 # libFuzzer targets; see tests/fuzz/*.c for the input layouts. Each is also
 # registered as a short smoke test (a fixed number of runs from an empty
 # corpus) so that a fuzzer build that crashes immediately fails ctest.
+#
+# OSS-Fuzz and ClusterFuzzLite do not use these targets: .clusterfuzzlite/
+# build.sh builds the library and links the same sources with
+# $LIB_FUZZING_ENGINE.
 if(PQC_BUILD_FUZZERS)
     foreach(fz fuzz_sig_verify fuzz_kem)
         add_executable(${fz} fuzz/${fz}.c)

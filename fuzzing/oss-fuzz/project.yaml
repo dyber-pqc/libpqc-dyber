@@ -1,0 +1,13 @@
+homepage: "https://github.com/dyber-pqc/libpqc-dyber"
+language: c
+primary_contact: "security@dyber.org"
+main_repo: "https://github.com/dyber-pqc/libpqc-dyber"
+file_github_issue: true
+sanitizers:
+  - address
+  - undefined
+  - memory
+fuzzing_engines:
+  - libfuzzer
+  - afl
+  - honggfuzz
