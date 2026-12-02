@@ -145,9 +145,11 @@ endif()
 if(PQC_ENABLE_KEM_NTRUPRIME)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/ntruprime/ntruprime.c
-        src/core/kem/ntruprime/rq.c
-        src/core/kem/ntruprime/r3.c
-        src/core/kem/ntruprime/encode.c
+        src/core/kem/ntruprime/sntrup761.c
+        src/core/kem/ntruprime/sntrup857.c
+        src/core/kem/ntruprime/sntrup953.c
+        src/core/kem/ntruprime/sntrup1013.c
+        src/core/kem/ntruprime/sntrup1277.c
     )
 endif()
 

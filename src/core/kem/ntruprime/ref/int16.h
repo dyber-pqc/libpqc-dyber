@@ -1,0 +1,19 @@
+/*
+ * Vendored from the Streamlined NTRU Prime reference implementation
+ * (NIST round-3 submission package ntruprime-20201007,
+ * https://ntruprime.cr.yp.to/nist/ntruprime-20201007.tar.gz,
+ * Reference_Implementation/kem/sntrupNNN), by Daniel J. Bernstein,
+ * Chitchanok Chuengsatiansup, Tanja Lange and Christine van Vredendaal;
+ * public domain. Changes for libpqc-dyber: the variable-length arrays
+ * in Encode(), Decode() and Hash_prefix() have fixed sizes (MSVC has
+ * no VLAs), HashConfirm() marks its unused pk parameter, and SHA-512
+ * and the RNG come from the library (crypto_hash_sha512.h,
+ * randombytes.h). See ../README.md.
+ */
+#ifndef INT16_H
+#define INT16_H
+
+#include <stdint.h>
+typedef int16_t int16;
+
+#endif
