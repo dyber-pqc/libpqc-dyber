@@ -252,12 +252,15 @@ endif()
 if(PQC_ENABLE_SIG_SLHDSA)
     # One signing vector per parameter set here (one pure, one pre-hash):
     # all 456 take minutes even optimised. The CI known-answer job runs
-    # the full set (ci.yml).
-    add_test(NAME test_kat_slhdsa
-             COMMAND test_kat_sig_acvp --sample 1
-                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/slhdsa_acvp.txt)
-    set_tests_properties(test_kat_slhdsa PROPERTIES
-        TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
+    # the full set (ci.yml). Split into four tests that ctest runs in
+    # parallel: as one test, the sanitizer builds needed over 30 minutes.
+    foreach(shard RANGE 3)
+        add_test(NAME test_kat_slhdsa_${shard}of4
+                 COMMAND test_kat_sig_acvp --sample 1 --shard ${shard}/4
+                         ${CMAKE_CURRENT_SOURCE_DIR}/kat/slhdsa_acvp.txt)
+        set_tests_properties(test_kat_slhdsa_${shard}of4 PROPERTIES
+            TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
+    endforeach()
 endif()
 
 # SubjectPublicKeyInfo / PKCS#8 key encodings and seed key generation

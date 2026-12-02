@@ -93,7 +93,7 @@ jobs:
           ASAN_OPTIONS: "detect_leaks=1:detect_stack_use_after_return=1:check_initialization_order=1"
         # The suites are independent; run them in parallel. Serially, the
         # Debug sanitizer build needs more than an hour (test_sig and
-        # test_kat_slhdsa take about 17 minutes each).
+        # test_kat_slhdsa, now four shards, took about 17 minutes each).
         run: ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout ${{ env.CTEST_TIMEOUT }}
 
   ubsan-full:
@@ -126,7 +126,7 @@ jobs:
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
         # The suites are independent; run them in parallel. Serially, the
         # Debug sanitizer build needs more than an hour (test_sig and
-        # test_kat_slhdsa take about 17 minutes each).
+        # test_kat_slhdsa, now four shards, took about 17 minutes each).
         run: ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout ${{ env.CTEST_TIMEOUT }}
 
   msan-full:

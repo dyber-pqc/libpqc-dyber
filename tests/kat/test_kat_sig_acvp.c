@@ -5,12 +5,14 @@
  *
  * ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) against NIST's ACVP vectors.
  *
- *   test_kat_sig_acvp [--sample N] tests/kat/mldsa_acvp.txt
- *   test_kat_sig_acvp [--sample N] tests/kat/slhdsa_acvp.txt
+ *   test_kat_sig_acvp [--sample N] [--shard I/N] tests/kat/mldsa_acvp.txt
+ *   test_kat_sig_acvp [--sample N] [--shard I/N] tests/kat/slhdsa_acvp.txt
  *
  * --sample N runs only the first N signing vectors of each kind (pure,
  * pre-hash, mu) per parameter set (key generation and verification always
- * run in full). SLH-DSA signing is slow -- the 456 vectors take minutes in
+ * run in full). --shard I/N runs every N-th of the vectors that would
+ * otherwise run, starting with the I-th (0 <= I < N), so that ctest can
+ * run the slow SLH-DSA file as N tests in parallel. SLH-DSA signing is slow -- the 456 vectors take minutes in
  * an optimised build and far longer in a debug or sanitizer build -- so
  * ctest runs a sample and the CI known-answer job runs everything.
  *
@@ -239,16 +241,27 @@ int main(int argc, char **argv)
     size_t cap = 0;
     FILE *f;
     int i, total_run = 0, total_failed = 0, sample = 0, skipped = 0;
-    const char *path;
+    int shard = 0, nshards = 1, bad_args = 0;
+    unsigned long vec = 0;
+    const char *path = NULL;
 
     memset(tally, 0, sizeof tally);
-    if (argc == 4 && strcmp(argv[1], "--sample") == 0) {
-        sample = atoi(argv[2]);
-        path = argv[3];
-    } else if (argc == 2) {
-        path = argv[1];
-    } else {
-        fprintf(stderr, "usage: %s [--sample N] VECTOR_FILE\n", argv[0]);
+    for (i = 1; i < argc && !bad_args; i++) {
+        if (strcmp(argv[i], "--sample") == 0 && i + 1 < argc) {
+            sample = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--shard") == 0 && i + 1 < argc) {
+            if (sscanf(argv[++i], "%d/%d", &shard, &nshards) != 2 ||
+                nshards < 1 || shard < 0 || shard >= nshards)
+                bad_args = 1;
+        } else if (i == argc - 1 && argv[i][0] != '-') {
+            path = argv[i];
+        } else {
+            bad_args = 1;
+        }
+    }
+    if (bad_args || !path) {
+        fprintf(stderr, "usage: %s [--sample N] [--shard I/N] VECTOR_FILE\n",
+                argv[0]);
         return 2;
     }
     f = fopen(path, "r");
@@ -285,6 +298,8 @@ int main(int argc, char **argv)
             skipped++;
             continue;
         }
+        if (vec++ % (unsigned long)nshards != (unsigned long)shard)
+            continue;                   /* another shard's vector */
         sig = pqc_sig_new(tok[1]);
         if (!sig) continue;     /* not in this build */
 
@@ -475,6 +490,9 @@ int main(int argc, char **argv)
     free(line);
     pqc_set_rng(NULL, NULL);
 
+    if (nshards > 1)
+        printf("(--shard %d/%d: every %d-th vector, starting at #%d)\n",
+               shard, nshards, nshards, shard);
     for (i = 0; i < K_COUNT; i++) {
         if (!tally[i].run) continue;
         printf("  %s  %-9s %d/%d\n", tally[i].failed ? "FAIL" : "PASS",
