@@ -3,7 +3,21 @@
  * Copyright (c) 2024-2026 Dyber, Inc.
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  *
- * KEM round-trip test for all enabled algorithms.
+ * Round-trip and tamper test for every registered KEM.
+ *
+ * Every algorithm that is not experimental (see pqc_set_experimental) must,
+ * for each of TRIALS fresh key pairs:
+ *   - encapsulate and decapsulate to the same shared secret, and
+ *   - not reproduce that shared secret from a ciphertext with one bit
+ *     flipped (decapsulation either fails or, with implicit rejection,
+ *     returns a different secret).
+ *
+ * There is no allow-list: an algorithm is covered the moment it is
+ * registered, and the only way to leave it out is to mark it experimental.
+ *
+ * Experimental algorithms are known not to work and are hidden from users
+ * by default. They are listed as skipped unless PQC_TEST_EXPERIMENTAL=1,
+ * in which case they are run and reported but cannot fail the test.
  */
 
 #include <stdio.h>
@@ -11,42 +25,22 @@
 #include <string.h>
 #include "pqc/pqc.h"
 
-/*
- * Algorithms still under development -- skip to avoid test failures.
- * Remove entries as implementations are verified correct.
- */
-/*
- * Whitelist of verified KEM algorithms.
- * Only test algorithms whose implementations have been validated.
- * Add more as each implementation is debugged and confirmed correct.
- */
-static const char *allow_list[] = {
-    /* ML-KEM: verified correct via FIPS 203 */
-    "ML-KEM-512", "ML-KEM-768", "ML-KEM-1024",
-    /* BIKE: reproduces the official round 4 KATs (tests/kat) */
-    "BIKE-L1", "BIKE-L3", "BIKE-L5",
-    /* Hybrids: classical halves verified against RFC 7748 and NIST CAVP
-     * vectors in test_hybrid_classical.c */
-    "ML-KEM-768+X25519", "ML-KEM-1024+P256",
-    NULL
-};
+#define TRIALS 3
 
-static int should_skip(const char *name) {
-    for (int i = 0; allow_list[i]; i++) {
-        if (strcmp(name, allow_list[i]) == 0)
-            return 0; /* on allow list = don't skip */
-    }
-    return 1; /* not on allow list = skip */
+static int env_flag(const char *name)
+{
+    const char *v = getenv(name);
+    return v && v[0] && strcmp(v, "0") != 0;
 }
 
-static int test_kem_roundtrip(const char *alg_name) {
-    if (should_skip(alg_name)) {
-        printf("  SKIP: %s (under development)\n", alg_name);
-        return 0;
-    }
-    PQC_KEM *kem = pqc_kem_new(alg_name);
+/* Returns the number of trials (out of TRIALS) that passed. */
+static int run_kem(const char *name, int *errors)
+{
+    PQC_KEM *kem = pqc_kem_new(name);
     if (!kem) {
-        fprintf(stderr, "  SKIP: %s (not available)\n", alg_name);
+        fprintf(stderr, "  FAIL: %s is registered but pqc_kem_new() "
+                        "returned NULL\n", name);
+        *errors = 1;
         return 0;
     }
 
@@ -60,72 +54,101 @@ static int test_kem_roundtrip(const char *alg_name) {
     uint8_t *ct = calloc(1, ct_len);
     uint8_t *ss1 = calloc(1, ss_len);
     uint8_t *ss2 = calloc(1, ss_len);
+    int passed = 0;
 
-    if (!pk || !sk || !ct || !ss1 || !ss2) {
-        fprintf(stderr, "  FAIL: %s (allocation failed)\n", alg_name);
-        goto fail;
+    if (!pk || !sk || !ct || !ss1 || !ss2 || ct_len == 0 || ss_len == 0) {
+        fprintf(stderr, "  FAIL: %s (allocation or zero size)\n", name);
+        *errors = 1;
+        goto out;
     }
 
-    pqc_status_t rc;
+    for (int t = 0; t < TRIALS; t++) {
+        pqc_status_t rc;
 
-    rc = pqc_kem_keygen(kem, pk, sk);
-    if (rc != PQC_OK) {
-        fprintf(stderr, "  FAIL: %s keygen returned %d\n", alg_name, rc);
-        goto fail;
+        if ((rc = pqc_kem_keygen(kem, pk, sk)) != PQC_OK) {
+            fprintf(stderr, "  %s: keygen returned %d\n", name, rc);
+            continue;
+        }
+        if ((rc = pqc_kem_encaps(kem, ct, ss1, pk)) != PQC_OK) {
+            fprintf(stderr, "  %s: encaps returned %d\n", name, rc);
+            continue;
+        }
+        if ((rc = pqc_kem_decaps(kem, ss2, ct, sk)) != PQC_OK) {
+            fprintf(stderr, "  %s: decaps returned %d\n", name, rc);
+            continue;
+        }
+        if (memcmp(ss1, ss2, ss_len) != 0) {
+            fprintf(stderr, "  %s: shared secrets differ\n", name);
+            continue;
+        }
+
+        /* Flip one bit, at a different position in each trial. */
+        size_t pos = (ct_len * (size_t)(2 * t + 1)) / (2 * TRIALS);
+        ct[pos] ^= (uint8_t)(1u << (t & 7));
+        memset(ss2, 0, ss_len);
+        rc = pqc_kem_decaps(kem, ss2, ct, sk);
+        if (rc == PQC_OK && memcmp(ss1, ss2, ss_len) == 0) {
+            fprintf(stderr, "  %s: a ciphertext with bit %d of byte %zu "
+                            "flipped gave the same shared secret\n",
+                    name, t & 7, pos);
+            continue;
+        }
+        passed++;
     }
 
-    rc = pqc_kem_encaps(kem, ct, ss1, pk);
-    if (rc != PQC_OK) {
-        fprintf(stderr, "  FAIL: %s encaps returned %d\n", alg_name, rc);
-        goto fail;
-    }
+    if (passed == TRIALS)
+        printf("  PASS: %s (pk=%zu sk=%zu ct=%zu ss=%zu)\n",
+               name, pk_len, sk_len, ct_len, ss_len);
 
-    rc = pqc_kem_decaps(kem, ss2, ct, sk);
-    if (rc != PQC_OK) {
-        fprintf(stderr, "  FAIL: %s decaps returned %d\n", alg_name, rc);
-        goto fail;
-    }
-
-    if (memcmp(ss1, ss2, ss_len) != 0) {
-        fprintf(stderr, "  FAIL: %s shared secrets do not match\n", alg_name);
-        goto fail;
-    }
-
-    printf("  PASS: %s (pk=%zu sk=%zu ct=%zu ss=%zu)\n",
-           alg_name, pk_len, sk_len, ct_len, ss_len);
-
+out:
     free(pk); free(sk); free(ct); free(ss1); free(ss2);
     pqc_kem_free(kem);
-    return 0;
-
-fail:
-    free(pk); free(sk); free(ct); free(ss1); free(ss2);
-    pqc_kem_free(kem);
-    return 1;
+    return passed;
 }
 
-int main(void) {
+int main(void)
+{
     pqc_init();
-    /* Also exercise the algorithms that are hidden by default as
-     * experimental (known not to work): bounds and memory safety
-     * still matter for them. */
-    pqc_set_experimental(1);
+    pqc_set_experimental(1); /* enumerate everything that is registered */
 
-    printf("libpqc-dyber KEM Tests\n");
-    printf("======================\n");
-
-    int failures = 0;
+    int run_experimental = env_flag("PQC_TEST_EXPERIMENTAL");
     int count = pqc_kem_algorithm_count();
+    int tested = 0, skipped = 0, failures = 0;
 
-    printf("Testing %d KEM algorithms:\n\n", count);
+    printf("libpqc-dyber KEM round-trip and tamper tests\n");
+    printf("============================================\n");
+    printf("%d registered KEMs, %d trials each\n\n", count, TRIALS);
 
     for (int i = 0; i < count; i++) {
         const char *name = pqc_kem_algorithm_name(i);
-        failures += test_kem_roundtrip(name);
+        int errors = 0;
+
+        if (pqc_kem_is_experimental(name)) {
+            if (!run_experimental) {
+                printf("  SKIP: %s (experimental; PQC_TEST_EXPERIMENTAL=1 "
+                       "runs it)\n", name);
+                skipped++;
+                continue;
+            }
+            int ok = run_kem(name, &errors);
+            printf("  INFO: %s (experimental) %d/%d trials passed\n",
+                   name, ok, TRIALS);
+            continue;
+        }
+
+        tested++;
+        if (run_kem(name, &errors) != TRIALS || errors) {
+            fprintf(stderr, "  FAIL: %s\n", name);
+            failures++;
+        }
     }
 
-    printf("\n%d/%d algorithms tested, %d failures\n",
-           count, count, failures);
+    printf("\n%d tested, %d experimental skipped, %d failed\n",
+           tested, skipped, failures);
+    if (tested == 0) {
+        fprintf(stderr, "FAIL: no KEM was tested\n");
+        failures++;
+    }
 
     pqc_cleanup();
     return failures > 0 ? 1 : 0;
