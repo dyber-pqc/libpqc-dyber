@@ -147,28 +147,50 @@ PQC_API pqc_status_t pqc_sig_keygen(const PQC_SIG *sig,
                                      uint8_t *public_key,
                                      uint8_t *secret_key);
 
-/*
- * Deterministic key generation from a seed.
+/**
+ * @brief Length of the algorithm's key-generation seed, in bytes.
  *
- *   ML-DSA:  the 32-byte seed xi of FIPS 204 (ML-DSA.KeyGen_internal);
- *            RFC 9881 calls it the "seed" private-key format.
- *   SLH-DSA: the 3n bytes SK.seed || SK.prf || PK.seed of FIPS 205
- *            (slh_keygen_internal); n = 16, 24 or 32.
+ * The seed is the short private key from which the key pair is derived:
+ *   - ML-DSA: the 32-byte seed xi of FIPS 204 (ML-DSA.KeyGen_internal);
+ *     RFC 9881 calls it the "seed" private-key format.
+ *   - SLH-DSA: the 3n bytes SK.seed || SK.prf || PK.seed of FIPS 205
+ *     (slh_keygen_internal); n = 16, 24 or 32.
  *
- * pqc_sig_keygen() is equivalent to drawing seed_size random bytes and
- * calling this function. pqc_sig_seed_size() returns the seed length, or 0
- * if the algorithm has no defined seed format, in which case
- * pqc_sig_keygen_from_seed() returns PQC_ERROR_NOT_SUPPORTED (always so
- * for the stateful schemes). A seed of the wrong length is
- * PQC_ERROR_INVALID_ARGUMENT. The seed is secret: whoever has it has the
- * private key. Nothing is drawn from the RNG.
+ * See pqc_sig_keygen_from_seed().
  *
- *   public_key: buffer of pqc_sig_public_key_size() bytes (output)
- *   secret_key: buffer of pqc_sig_secret_key_size() bytes (output; the
- *               expanded secret key)
+ * @param sig The context.
+ * @return The seed length, or 0 if the algorithm has no defined seed
+ *         format (pqc_sig_keygen_from_seed() then returns
+ *         ::PQC_ERROR_NOT_SUPPORTED; always so for the stateful schemes) or
+ *         if @p sig is NULL.
  */
 PQC_API size_t pqc_sig_seed_size(const PQC_SIG *sig);
 
+/**
+ * @brief Deterministic key generation from a seed.
+ *
+ * Expands a seed of pqc_sig_seed_size() bytes into the key pair (the
+ * ML-DSA seed xi or the SLH-DSA SK.seed || SK.prf || PK.seed; see
+ * pqc_sig_seed_size()). pqc_sig_keygen() is equivalent to drawing
+ * pqc_sig_seed_size() random bytes and calling this function. Nothing is
+ * drawn from the RNG.
+ *
+ * The seed is secret: whoever has it has the private key.
+ *
+ * @param sig        The context.
+ * @param public_key Output: pqc_sig_public_key_size() bytes.
+ * @param secret_key Output: pqc_sig_secret_key_size() bytes, the expanded
+ *                   secret key.
+ * @param seed       The seed, pqc_sig_seed_size() bytes.
+ * @param seed_len   Its length; must equal pqc_sig_seed_size().
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL or
+ *         @p seed_len is not pqc_sig_seed_size();
+ *         ::PQC_ERROR_NOT_SUPPORTED if the algorithm has no defined seed
+ *         format (pqc_sig_seed_size() returns 0), which includes every
+ *         stateful scheme; ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL if the
+ *         algorithm's key generation fails. This function does not wipe
+ *         the output buffers on error; their contents are then unspecified.
+ */
 PQC_API pqc_status_t pqc_sig_keygen_from_seed(const PQC_SIG *sig,
                                                uint8_t *public_key,
                                                uint8_t *secret_key,
@@ -302,45 +324,76 @@ PQC_API pqc_status_t pqc_sig_verify_ctx(const PQC_SIG *sig,
 /* Pre-hash signing: HashML-DSA (FIPS 204 5.4) and HashSLH-DSA (FIPS 205 10.2) */
 /* -------------------------------------------------------------------------- */
 
-/*
- * The hash functions FIPS 204 and FIPS 205 approve for pre-hashing. The
- * signature binds the function's OID, so a signature made with one does
- * not verify with another. SHAKE128 and SHAKE256 are used with 256-bit
- * and 512-bit output.
+/**
+ * @brief The hash functions FIPS 204 and FIPS 205 approve for pre-hashing.
+ *
+ * The signature binds the function's OID, so a signature made with one
+ * does not verify with another. SHAKE128 and SHAKE256 are used with
+ * 256-bit and 512-bit output.
  */
 typedef enum {
-    PQC_PREHASH_SHA2_224     = 1,
-    PQC_PREHASH_SHA2_256     = 2,
-    PQC_PREHASH_SHA2_384     = 3,
-    PQC_PREHASH_SHA2_512     = 4,
-    PQC_PREHASH_SHA2_512_224 = 5,
-    PQC_PREHASH_SHA2_512_256 = 6,
-    PQC_PREHASH_SHA3_224     = 7,
-    PQC_PREHASH_SHA3_256     = 8,
-    PQC_PREHASH_SHA3_384     = 9,
-    PQC_PREHASH_SHA3_512     = 10,
-    PQC_PREHASH_SHAKE128     = 11,
-    PQC_PREHASH_SHAKE256     = 12
+    PQC_PREHASH_SHA2_224     = 1,   /**< SHA-224; 28-byte digest. */
+    PQC_PREHASH_SHA2_256     = 2,   /**< SHA-256; 32-byte digest. */
+    PQC_PREHASH_SHA2_384     = 3,   /**< SHA-384; 48-byte digest. */
+    PQC_PREHASH_SHA2_512     = 4,   /**< SHA-512; 64-byte digest. */
+    PQC_PREHASH_SHA2_512_224 = 5,   /**< SHA-512/224; 28-byte digest. */
+    PQC_PREHASH_SHA2_512_256 = 6,   /**< SHA-512/256; 32-byte digest. */
+    PQC_PREHASH_SHA3_224     = 7,   /**< SHA3-224; 28-byte digest. */
+    PQC_PREHASH_SHA3_256     = 8,   /**< SHA3-256; 32-byte digest. */
+    PQC_PREHASH_SHA3_384     = 9,   /**< SHA3-384; 48-byte digest. */
+    PQC_PREHASH_SHA3_512     = 10,  /**< SHA3-512; 64-byte digest. */
+    PQC_PREHASH_SHAKE128     = 11,  /**< SHAKE128 with 256-bit (32-byte) output. */
+    PQC_PREHASH_SHAKE256     = 12   /**< SHAKE256 with 512-bit (64-byte) output. */
 } pqc_prehash_t;
 
-/* Digest length in bytes of a pre-hash function; 0 if it is not one. */
+/**
+ * @brief Digest length of a pre-hash function, in bytes.
+ * @param hash The hash function.
+ * @return Its digest length, or 0 if @p hash is not a ::pqc_prehash_t
+ *         value.
+ */
 PQC_API size_t pqc_prehash_digest_size(pqc_prehash_t hash);
 
-/*
- * Sign / verify a message with HashML-DSA or HashSLH-DSA: the signature
- * is over PH(message), where PH is the given hash function, rather than
- * over the message itself:
+/**
+ * @brief Sign a message with HashML-DSA (FIPS 204 5.4) or HashSLH-DSA
+ *        (FIPS 205 10.2).
  *
- *   M' = 0x01 || len(context) || context || OID(PH) || PH(message)
+ * The signature is over PH(message), where PH is the given hash function,
+ * rather than over the message itself:
+ *
+ * @verbatim
+   M' = 0x01 || len(context) || context || OID(PH) || PH(message)
+   @endverbatim
  *
  * ML-DSA-* and SLH-DSA-* keys sign both ways; a HashML-DSA signature is
  * not a valid ML-DSA signature of the same message and vice versa (the
  * leading byte is 0x00 for the pure versions). FIPS 204 and FIPS 205
- * recommend the pure versions (pqc_sig_sign_ctx) unless the message has
- * to be hashed before it reaches the signer.
+ * recommend the pure versions (pqc_sig_sign_ctx()) unless the message has
+ * to be hashed before it reaches the signer. Signing is hedged: it draws
+ * randomness from the library RNG. To sign a digest computed elsewhere,
+ * use pqc_sig_sign_digest().
  *
- * Other algorithms return PQC_ERROR_NOT_SUPPORTED, as does a hash value
- * outside pqc_prehash_t. The context rules are those of pqc_sig_sign_ctx.
+ * @param sig           The context (an ML-DSA-* or SLH-DSA-* algorithm).
+ * @param signature     Output: pqc_sig_max_signature_size() bytes.
+ * @param signature_len Output: the signature's length in bytes.
+ * @param message       The message (not NULL, even if empty); it is hashed
+ *                      with @p hash.
+ * @param message_len   Its length in bytes.
+ * @param context       The context string; may be NULL if
+ *                      @p context_len is 0.
+ * @param context_len   Its length, 0 to 255 (the rules of
+ *                      pqc_sig_sign_ctx()).
+ * @param hash          The pre-hash function PH.
+ * @param secret_key    The signer's secret key,
+ *                      pqc_sig_secret_key_size() bytes.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL, the
+ *         context is over 255 bytes, or @p context is NULL with a non-zero
+ *         @p context_len; ::PQC_ERROR_NOT_SUPPORTED for an algorithm
+ *         without pre-hash signing or a @p hash outside ::pqc_prehash_t;
+ *         ::PQC_ERROR_RNG_FAILED if the random number generator failed;
+ *         ::PQC_ERROR_INVALID_KEY, ::PQC_ERROR_ALLOC or
+ *         ::PQC_ERROR_INTERNAL for other failures. On error the contents
+ *         of @p signature and @p signature_len are unspecified.
  */
 PQC_API pqc_status_t pqc_sig_sign_prehash(const PQC_SIG *sig,
                                            uint8_t *signature,
@@ -352,6 +405,34 @@ PQC_API pqc_status_t pqc_sig_sign_prehash(const PQC_SIG *sig,
                                            pqc_prehash_t hash,
                                            const uint8_t *secret_key);
 
+/**
+ * @brief Verify a HashML-DSA or HashSLH-DSA signature (see
+ *        pqc_sig_sign_prehash()).
+ *
+ * The message is hashed with @p hash and the signature checked over
+ * M' = 0x01 || len(context) || context || OID(PH) || PH(message). A pure
+ * ML-DSA or SLH-DSA signature of the same message does not verify here,
+ * nor does one made with a different hash function.
+ *
+ * @param sig           The context (an ML-DSA-* or SLH-DSA-* algorithm).
+ * @param message       The message (not NULL, even if empty).
+ * @param message_len   Its length in bytes.
+ * @param context       The context string the signer used; may be NULL
+ *                      if @p context_len is 0.
+ * @param context_len   Its length.
+ * @param hash          The pre-hash function the signer used.
+ * @param signature     The signature.
+ * @param signature_len Its length; 0 or anything longer than
+ *                      pqc_sig_max_signature_size() is rejected.
+ * @param public_key    The signer's public key.
+ * @return ::PQC_OK if valid; ::PQC_ERROR_VERIFICATION_FAILED if not (also
+ *         for a context over 255 bytes or a signature of the wrong
+ *         length); ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL or
+ *         @p context is NULL with a non-zero @p context_len;
+ *         ::PQC_ERROR_NOT_SUPPORTED for an algorithm without pre-hash
+ *         signing or a @p hash outside ::pqc_prehash_t. Treat every value
+ *         other than ::PQC_OK as an invalid signature.
+ */
 PQC_API pqc_status_t pqc_sig_verify_prehash(const PQC_SIG *sig,
                                              const uint8_t *message,
                                              size_t message_len,
@@ -362,11 +443,29 @@ PQC_API pqc_status_t pqc_sig_verify_prehash(const PQC_SIG *sig,
                                              size_t signature_len,
                                              const uint8_t *public_key);
 
-/*
- * As above, with PH(message) computed by the caller (for a message hashed
- * elsewhere, or too large to pass in one buffer). digest_len must be
- * pqc_prehash_digest_size(hash), else PQC_ERROR_INVALID_ARGUMENT when
- * signing and PQC_ERROR_VERIFICATION_FAILED when verifying.
+/**
+ * @brief Sign with HashML-DSA or HashSLH-DSA, given PH(message) computed
+ *        by the caller.
+ *
+ * As pqc_sig_sign_prehash(), for a message hashed elsewhere or too large
+ * to pass in one buffer. The signature is the same as
+ * pqc_sig_sign_prehash() would make for the message (up to the signing
+ * randomness) and verifies with pqc_sig_verify_prehash().
+ *
+ * @param sig           The context (an ML-DSA-* or SLH-DSA-* algorithm).
+ * @param signature     Output: pqc_sig_max_signature_size() bytes.
+ * @param signature_len Output: the signature's length in bytes.
+ * @param digest        PH(message), computed with @p hash.
+ * @param digest_len    Its length; must be pqc_prehash_digest_size(hash).
+ * @param context       The context string; may be NULL if
+ *                      @p context_len is 0.
+ * @param context_len   Its length, 0 to 255.
+ * @param hash          The pre-hash function that produced @p digest.
+ * @param secret_key    The signer's secret key,
+ *                      pqc_sig_secret_key_size() bytes.
+ * @return As pqc_sig_sign_prehash(), plus ::PQC_ERROR_INVALID_ARGUMENT if
+ *         @p digest_len is not pqc_prehash_digest_size(hash). On error the
+ *         contents of @p signature and @p signature_len are unspecified.
  */
 PQC_API pqc_status_t pqc_sig_sign_digest(const PQC_SIG *sig,
                                           uint8_t *signature,
@@ -378,6 +477,26 @@ PQC_API pqc_status_t pqc_sig_sign_digest(const PQC_SIG *sig,
                                           pqc_prehash_t hash,
                                           const uint8_t *secret_key);
 
+/**
+ * @brief Verify a HashML-DSA or HashSLH-DSA signature, given PH(message)
+ *        computed by the caller (see pqc_sig_sign_digest()).
+ *
+ * @param sig           The context (an ML-DSA-* or SLH-DSA-* algorithm).
+ * @param digest        PH(message), computed with @p hash.
+ * @param digest_len    Its length; should be pqc_prehash_digest_size(hash).
+ * @param context       The context string the signer used; may be NULL
+ *                      if @p context_len is 0.
+ * @param context_len   Its length.
+ * @param hash          The pre-hash function the signer used.
+ * @param signature     The signature.
+ * @param signature_len Its length; 0 or anything longer than
+ *                      pqc_sig_max_signature_size() is rejected.
+ * @param public_key    The signer's public key.
+ * @return As pqc_sig_verify_prehash(), plus
+ *         ::PQC_ERROR_VERIFICATION_FAILED if @p digest_len is not
+ *         pqc_prehash_digest_size(hash). Treat every value other than
+ *         ::PQC_OK as an invalid signature.
+ */
 PQC_API pqc_status_t pqc_sig_verify_digest(const PQC_SIG *sig,
                                             const uint8_t *digest,
                                             size_t digest_len,
@@ -392,24 +511,31 @@ PQC_API pqc_status_t pqc_sig_verify_digest(const PQC_SIG *sig,
 /* ML-DSA external mu (FIPS 204 Algorithms 7 and 8, step 6 computed apart)     */
 /* -------------------------------------------------------------------------- */
 
-/* Length of ML-DSA's message representative mu. */
+/** @brief Length of ML-DSA's message representative mu, in bytes. */
 #define PQC_SIG_MU_BYTES 64
 
-/*
+/**
+ * @brief Compute ML-DSA's message representative mu (external mu).
+ *
  * ML-DSA signs mu = H(H(pk) || M', 64), where M' is the formatted message
- * of pqc_sig_sign_ctx (0x00 || len(ctx) || ctx || message). Computing mu
+ * of pqc_sig_sign_ctx() (0x00 || len(ctx) || ctx || message). Computing mu
  * needs only the public key, so it can be done where the message is (for
- * example outside a hardware module) and only mu passed to the signer.
+ * example outside a hardware module) and only mu passed to the signer
+ * (pqc_sig_sign_mu()). This computes mu for pure ML-DSA.
  *
- * pqc_sig_compute_mu() computes mu for pure ML-DSA from the public key,
- * message and context. pqc_sig_sign_mu() / pqc_sig_verify_mu() sign and
- * verify given mu; the signature is an ordinary ML-DSA signature that
- * pqc_sig_verify_ctx() accepts for the same message and context. mu_len
- * must be PQC_SIG_MU_BYTES. Only the ML-DSA-* algorithms support these;
- * others return PQC_ERROR_NOT_SUPPORTED.
- *
- * The signer cannot check that mu was computed from its own public key:
- * that is the caller's responsibility, as FIPS 204 notes.
+ * @param sig         The context (an ML-DSA-* algorithm).
+ * @param mu          Output: ::PQC_SIG_MU_BYTES bytes.
+ * @param message     The message (not NULL, even if empty).
+ * @param message_len Its length in bytes.
+ * @param context     The context string; may be NULL if @p context_len
+ *                    is 0.
+ * @param context_len Its length, 0 to 255.
+ * @param public_key  The signer's public key,
+ *                    pqc_sig_public_key_size() bytes.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL, the
+ *         context is over 255 bytes, or @p context is NULL with a non-zero
+ *         @p context_len; ::PQC_ERROR_NOT_SUPPORTED for an algorithm other
+ *         than ML-DSA-*.
  */
 PQC_API pqc_status_t pqc_sig_compute_mu(const PQC_SIG *sig,
                                          uint8_t *mu,
@@ -419,6 +545,32 @@ PQC_API pqc_status_t pqc_sig_compute_mu(const PQC_SIG *sig,
                                          size_t context_len,
                                          const uint8_t *public_key);
 
+/**
+ * @brief Sign a precomputed ML-DSA message representative mu.
+ *
+ * The signature is an ordinary ML-DSA signature that pqc_sig_verify_ctx()
+ * accepts for the message and context mu was computed from
+ * (pqc_sig_compute_mu()). Signing is hedged: it draws randomness from the
+ * library RNG.
+ *
+ * The signer cannot check that mu was computed from its own public key:
+ * that is the caller's responsibility, as FIPS 204 notes.
+ *
+ * @param sig           The context (an ML-DSA-* algorithm).
+ * @param signature     Output: pqc_sig_max_signature_size() bytes.
+ * @param signature_len Output: the signature's length in bytes.
+ * @param mu            The message representative.
+ * @param mu_len        Its length; must be ::PQC_SIG_MU_BYTES.
+ * @param secret_key    The signer's secret key,
+ *                      pqc_sig_secret_key_size() bytes.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL or
+ *         @p mu_len is not ::PQC_SIG_MU_BYTES; ::PQC_ERROR_NOT_SUPPORTED
+ *         for an algorithm other than ML-DSA-*; ::PQC_ERROR_RNG_FAILED if
+ *         the random number generator failed; ::PQC_ERROR_INVALID_KEY,
+ *         ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL for other failures. On
+ *         error the contents of @p signature and @p signature_len are
+ *         unspecified.
+ */
 PQC_API pqc_status_t pqc_sig_sign_mu(const PQC_SIG *sig,
                                       uint8_t *signature,
                                       size_t *signature_len,
@@ -426,6 +578,24 @@ PQC_API pqc_status_t pqc_sig_sign_mu(const PQC_SIG *sig,
                                       size_t mu_len,
                                       const uint8_t *secret_key);
 
+/**
+ * @brief Verify an ML-DSA signature against a precomputed message
+ *        representative mu (see pqc_sig_compute_mu()).
+ *
+ * @param sig           The context (an ML-DSA-* algorithm).
+ * @param mu            The message representative.
+ * @param mu_len        Its length; should be ::PQC_SIG_MU_BYTES.
+ * @param signature     The signature.
+ * @param signature_len Its length; 0 or anything longer than
+ *                      pqc_sig_max_signature_size() is rejected.
+ * @param public_key    The signer's public key,
+ *                      pqc_sig_public_key_size() bytes.
+ * @return ::PQC_OK if valid; ::PQC_ERROR_VERIFICATION_FAILED if not (also
+ *         if @p mu_len is not ::PQC_SIG_MU_BYTES or the signature has the
+ *         wrong length); ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL;
+ *         ::PQC_ERROR_NOT_SUPPORTED for an algorithm other than ML-DSA-*.
+ *         Treat every value other than ::PQC_OK as an invalid signature.
+ */
 PQC_API pqc_status_t pqc_sig_verify_mu(const PQC_SIG *sig,
                                         const uint8_t *mu,
                                         size_t mu_len,
@@ -433,6 +603,7 @@ PQC_API pqc_status_t pqc_sig_verify_mu(const PQC_SIG *sig,
                                         size_t signature_len,
                                         const uint8_t *public_key);
 
+/* -------------------------------------------------------------------------- */
 /* Stateful hash-based signatures (LMS, XMSS)                                  */
 /*                                                                             */
 /* LMS and XMSS secret keys hold a counter: the index of the next one-time    */
@@ -486,19 +657,25 @@ PQC_API pqc_status_t pqc_sig_sign_stateful(const PQC_SIG *sig,
                                             size_t message_len,
                                             uint8_t *secret_key);
 
-/*
- * Number of signatures a stateful secret key can still produce.
- *   remaining: set to the number of unused indices (output)
+/**
+ * @brief Number of signatures a stateful secret key can still produce.
  *
- * Returns PQC_ERROR_NOT_SUPPORTED for a stateless algorithm and
- * PQC_ERROR_INVALID_KEY if secret_key is not a key for this parameter set.
+ * @param sig        The context (a stateful algorithm).
+ * @param secret_key The secret key and state,
+ *                   pqc_sig_secret_key_size() bytes.
+ * @param remaining  Output: the number of unused indices. Set only on
+ *                   success.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL;
+ *         ::PQC_ERROR_NOT_SUPPORTED for a stateless algorithm;
+ *         ::PQC_ERROR_INVALID_KEY if @p secret_key is not a key for this
+ *         parameter set.
  */
 PQC_API pqc_status_t pqc_sig_signatures_remaining(const PQC_SIG *sig,
                                                    const uint8_t *secret_key,
                                                    uint64_t *remaining);
 
-/*
- * Stateful signing context: reserve, persist, then sign.
+/**
+ * @brief Stateful signing context (opaque): reserve, persist, then sign.
  *
  * The context holds a copy of the secret key and a persist callback. It
  * hands out indices only from a reserved range, and a range counts as
@@ -515,38 +692,55 @@ PQC_API pqc_status_t pqc_sig_signatures_remaining(const PQC_SIG *sig,
  */
 typedef struct pqc_sig_stateful_s PQC_SIG_STATEFUL;
 
-/*
- * Persist callback. Must store secret_key (secret_key_len bytes) so that
- * it survives a crash or power loss, replacing the stored key atomically
- * (write a temporary file, flush it to disk, rename it over the old one,
- * flush the directory), and return 0 only once that has completed. Any
- * other return value means the key may not be stored.
+/**
+ * @brief Persist callback for a ::PQC_SIG_STATEFUL context.
+ *
+ * Must store @p secret_key (@p secret_key_len bytes) so that it survives a
+ * crash or power loss, replacing the stored key atomically (write a
+ * temporary file, flush it to disk, rename it over the old one, flush the
+ * directory), and return 0 only once that has completed.
  *
  * The buffer is only valid during the call, holds secret material, and is
  * wiped afterwards. The callback must not call back into the context.
+ *
+ * @param user_data      The @p user_data given to pqc_sig_stateful_new(),
+ *                       unchanged.
+ * @param secret_key     The secret key to store, with its index advanced
+ *                       past the range being reserved.
+ * @param secret_key_len Its length, pqc_sig_secret_key_size() bytes.
+ * @return 0 once the key is durably stored; any other value means the key
+ *         may not be stored (the context then reports
+ *         ::PQC_ERROR_STATE_PERSIST_FAILED).
  */
 typedef int (*pqc_sig_persist_fn)(void *user_data,
                                   const uint8_t *secret_key,
                                   size_t secret_key_len);
 
-/*
- * Create a context for a stateful algorithm.
- *   ctx:            receives the new context (output)
- *   algorithm:      PQC_SIG_LMS_* or PQC_SIG_XMSS_*
- *   secret_key:     the key as last stored (as written by keygen, or by
- *                   the persist callback); it is copied
- *   secret_key_len: must be pqc_sig_secret_key_size() for the algorithm
- *   persist:        the persist callback (required)
- *   user_data:      passed to the callback unchanged
- *   reserve_batch:  how many indices pqc_sig_stateful_sign() reserves at a
- *                   time when the current reservation is used up; at
- *                   least 1. 1 writes the key before every signature.
+/**
+ * @brief Create a signing context for a stateful algorithm.
  *
- * Nothing is reserved yet: the first signature calls the callback.
- * Returns PQC_ERROR_NOT_SUPPORTED for an unknown or stateless algorithm,
- * PQC_ERROR_INVALID_KEY if secret_key is not a key for this parameter
- * set, PQC_ERROR_INVALID_ARGUMENT for a NULL pointer, a wrong length or
- * a zero reserve_batch.
+ * Nothing is reserved yet: the first signature (or
+ * pqc_sig_stateful_reserve()) calls the persist callback.
+ *
+ * @param ctx            Output: receives the new context, to be released
+ *                       with pqc_sig_stateful_free(); set to NULL on error.
+ * @param algorithm      A PQC_SIG_LMS_* or PQC_SIG_XMSS_* name.
+ * @param secret_key     The key as last stored (as written by keygen, or
+ *                       by the persist callback); it is copied.
+ * @param secret_key_len Its length; must be pqc_sig_secret_key_size() for
+ *                       the algorithm.
+ * @param persist        The persist callback (required).
+ * @param user_data      Passed to the callback unchanged; may be NULL.
+ * @param reserve_batch  How many indices pqc_sig_stateful_sign() reserves
+ *                       at a time when the current reservation is used up;
+ *                       at least 1. 1 writes the key before every
+ *                       signature.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT for a NULL pointer (other
+ *         than @p user_data), a wrong @p secret_key_len or a zero
+ *         @p reserve_batch; ::PQC_ERROR_NOT_SUPPORTED for an unknown,
+ *         unavailable or stateless algorithm; ::PQC_ERROR_INVALID_KEY if
+ *         @p secret_key is not a key for this parameter set;
+ *         ::PQC_ERROR_ALLOC if memory allocation failed.
  */
 PQC_API pqc_status_t pqc_sig_stateful_new(PQC_SIG_STATEFUL **ctx,
                                            const char *algorithm,
@@ -556,33 +750,61 @@ PQC_API pqc_status_t pqc_sig_stateful_new(PQC_SIG_STATEFUL **ctx,
                                            void *user_data,
                                            uint64_t reserve_batch);
 
-/* Free a context, wiping its copy of the secret key. NULL is ignored. */
+/**
+ * @brief Release a stateful signing context, wiping its copy of the secret
+ *        key.
+ *
+ * Indices reserved but not used are lost (the stored key is already past
+ * them).
+ *
+ * @param ctx The context, or NULL (no-op).
+ */
 PQC_API void pqc_sig_stateful_free(PQC_SIG_STATEFUL *ctx);
 
-/*
- * Make sure at least count signatures are reserved, calling the persist
- * callback if fewer are. Useful to pay for the write before a burst of
- * signatures, or to fail early.
+/**
+ * @brief Make sure at least @p count signatures are reserved.
  *
- * Returns PQC_ERROR_STATE_EXHAUSTED if fewer than count signatures remain
- * (nothing is reserved), PQC_ERROR_STATE_PERSIST_FAILED if the callback
- * failed (the reservation is unchanged, and calling again is safe).
+ * Calls the persist callback if fewer are reserved, storing a key whose
+ * index is @p count past the next one; does nothing if enough are already
+ * reserved. Useful to pay for the write before a burst of signatures, or
+ * to fail early.
+ *
+ * @param ctx   The context.
+ * @param count The number of signatures to have reserved; at least 1.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if @p ctx is NULL or
+ *         @p count is 0; ::PQC_ERROR_STATE_EXHAUSTED if fewer than
+ *         @p count signatures remain (nothing is reserved);
+ *         ::PQC_ERROR_STATE_PERSIST_FAILED if the callback failed (the
+ *         reservation is unchanged, and calling again is safe);
+ *         ::PQC_ERROR_INTERNAL if the key's index could not be updated.
  */
 PQC_API pqc_status_t pqc_sig_stateful_reserve(PQC_SIG_STATEFUL *ctx,
                                                uint64_t count);
 
-/*
- * Sign a message with the next reserved index. If the reservation is used
- * up, first reserves min(reserve_batch, remaining) more through the
- * persist callback.
- *   signature: buffer of pqc_sig_max_signature_size() bytes (output)
+/**
+ * @brief Sign a message with the next reserved index.
  *
- * Returns PQC_ERROR_STATE_EXHAUSTED once every index has been used, and
- * PQC_ERROR_STATE_PERSIST_FAILED if a reservation was needed and the
- * callback failed. In both cases no signature is produced and no index is
- * consumed. If signing itself fails, the signature buffer is wiped and
- * the index is still consumed, as part of a one-time signature may have
- * been computed with it.
+ * If the reservation is used up, first reserves
+ * min(reserve_batch, remaining) more through the persist callback. The
+ * signature verifies with pqc_sig_verify() using pqc_sig_stateful_sig().
+ *
+ * @param ctx           The context.
+ * @param signature     Output: pqc_sig_max_signature_size() bytes.
+ * @param signature_len Output: the signature's length in bytes; set to 0
+ *                      on any error after the arguments were checked.
+ * @param message       The message (not NULL, even if empty).
+ * @param message_len   Its length in bytes.
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL;
+ *         ::PQC_ERROR_STATE_EXHAUSTED once every index has been used;
+ *         ::PQC_ERROR_STATE_PERSIST_FAILED if a reservation was needed and
+ *         the callback failed. In both of these cases no signature is
+ *         produced and no index is consumed. ::PQC_ERROR_INVALID_KEY,
+ *         ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL for other failures. If
+ *         signing itself fails, the signature buffer is wiped and the
+ *         index is still consumed, as part of a one-time signature may
+ *         have been computed with it.
+ * @par Thread safety
+ * Not thread-safe: serialise calls per context.
  */
 PQC_API pqc_status_t pqc_sig_stateful_sign(PQC_SIG_STATEFUL *ctx,
                                             uint8_t *signature,
@@ -590,15 +812,27 @@ PQC_API pqc_status_t pqc_sig_stateful_sign(PQC_SIG_STATEFUL *ctx,
                                             const uint8_t *message,
                                             size_t message_len);
 
-/* Signatures the key can still produce, reserved or not. 0 if ctx is NULL. */
+/**
+ * @brief Signatures the key can still produce, reserved or not.
+ * @param ctx The context.
+ * @return The number of unused indices, or 0 if @p ctx is NULL.
+ */
 PQC_API uint64_t pqc_sig_stateful_remaining(const PQC_SIG_STATEFUL *ctx);
 
-/* Signatures left in the current reservation (available without calling
- * the persist callback). 0 if ctx is NULL. */
+/**
+ * @brief Signatures left in the current reservation (available without
+ *        calling the persist callback).
+ * @param ctx The context.
+ * @return The number of reserved, unused indices, or 0 if @p ctx is NULL.
+ */
 PQC_API uint64_t pqc_sig_stateful_reserved(const PQC_SIG_STATEFUL *ctx);
 
-/* The algorithm's PQC_SIG, for sizes and pqc_sig_verify(). Owned by the
- * context; valid until pqc_sig_stateful_free(). */
+/**
+ * @brief The algorithm's ::PQC_SIG, for sizes and pqc_sig_verify().
+ * @param ctx The context.
+ * @return The signature context, owned by @p ctx and valid until
+ *         pqc_sig_stateful_free(); NULL if @p ctx is NULL.
+ */
 PQC_API const PQC_SIG *pqc_sig_stateful_sig(const PQC_SIG_STATEFUL *ctx);
 
 #ifdef __cplusplus

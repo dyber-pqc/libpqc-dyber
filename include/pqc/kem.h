@@ -135,28 +135,47 @@ PQC_API pqc_status_t pqc_kem_keygen(const PQC_KEM *kem,
                                      uint8_t *public_key,
                                      uint8_t *secret_key);
 
-/*
- * Deterministic key generation from a seed.
+/**
+ * @brief Length of the algorithm's key-generation seed, in bytes.
  *
  * Some standards define the private key as a short seed from which the key
  * pair is derived: for ML-KEM it is the 64 bytes d || z of FIPS 203 section
  * 7.1, and ML-KEM.KeyGen_internal(d, z) expands it. RFC 9935 calls this the
  * "seed" private-key format and recommends storing it rather than the
- * expanded key. pqc_kem_keygen() is equivalent to drawing seed_size random
- * bytes and calling this function.
+ * expanded key. See pqc_kem_keygen_from_seed().
  *
- * pqc_kem_seed_size() returns the seed length, or 0 if the algorithm has no
- * defined seed format, in which case pqc_kem_keygen_from_seed() returns
- * PQC_ERROR_NOT_SUPPORTED. A seed of the wrong length is
- * PQC_ERROR_INVALID_ARGUMENT. The seed is secret: whoever has it has the
- * private key. Nothing is drawn from the RNG.
- *
- *   public_key: buffer of pqc_kem_public_key_size() bytes (output)
- *   secret_key: buffer of pqc_kem_secret_key_size() bytes (output; the
- *               expanded decapsulation key)
+ * @param kem The context.
+ * @return The seed length, or 0 if the algorithm has no defined seed
+ *         format (pqc_kem_keygen_from_seed() then returns
+ *         ::PQC_ERROR_NOT_SUPPORTED) or if @p kem is NULL.
  */
 PQC_API size_t pqc_kem_seed_size(const PQC_KEM *kem);
 
+/**
+ * @brief Deterministic key generation from a seed.
+ *
+ * Expands a seed of pqc_kem_seed_size() bytes into the key pair (for
+ * ML-KEM, ML-KEM.KeyGen_internal(d, z) of FIPS 203 on the 64-byte seed
+ * d || z; RFC 9935 "seed" private keys). pqc_kem_keygen() is equivalent to
+ * drawing pqc_kem_seed_size() random bytes and calling this function.
+ * Nothing is drawn from the RNG.
+ *
+ * The seed is secret: whoever has it has the private key.
+ *
+ * @param kem        The context.
+ * @param public_key Output: pqc_kem_public_key_size() bytes.
+ * @param secret_key Output: pqc_kem_secret_key_size() bytes, the expanded
+ *                   decapsulation key.
+ * @param seed       The seed, pqc_kem_seed_size() bytes.
+ * @param seed_len   Its length; must equal pqc_kem_seed_size().
+ * @return ::PQC_OK; ::PQC_ERROR_INVALID_ARGUMENT if a pointer is NULL or
+ *         @p seed_len is not pqc_kem_seed_size();
+ *         ::PQC_ERROR_NOT_SUPPORTED if the algorithm has no defined seed
+ *         format (pqc_kem_seed_size() returns 0);
+ *         ::PQC_ERROR_ALLOC or ::PQC_ERROR_INTERNAL if the algorithm's key
+ *         generation fails. This function does not wipe the output
+ *         buffers on error; their contents are then unspecified.
+ */
 PQC_API pqc_status_t pqc_kem_keygen_from_seed(const PQC_KEM *kem,
                                                uint8_t *public_key,
                                                uint8_t *secret_key,
