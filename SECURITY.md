@@ -6,7 +6,12 @@ If you discover a security vulnerability in libpqc-dyber, please report it respo
 
 **DO NOT** open a public GitHub issue for security vulnerabilities.
 
-Instead, please email: **security@dyber.org**
+Instead, report it privately in either of these ways:
+
+- On GitHub: [Report a vulnerability](https://github.com/dyber-pqc/libpqc-dyber/security/advisories/new)
+  under the repository's Security tab. Only the maintainers see the report,
+  and the fix and advisory can be prepared with you in a private fork.
+- By email: **security@dyber.org**
 
 Include:
 - Description of the vulnerability
