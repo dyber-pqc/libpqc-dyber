@@ -78,7 +78,7 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 - **20 language bindings** — C, C++, C#, Go, Rust, Java, Python, JavaScript, TypeScript, PHP, Ruby, Swift, Kotlin, Scala, Dart, Perl, R, MATLAB, Shell CLI, ASM. CI builds and tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI; the others are untested
 - **Cross-platform** — Linux (x86_64, ARM64), macOS (x86_64, Apple Silicon), Windows (MSVC, MinGW) and FreeBSD, all in CI; other C11 platforms best-effort
 - **Portable C** — no SIMD or assembly code paths yet; see [Hardware Acceleration](#hardware-acceleration)
-- **Checked security properties** — Constant-time execution verified with Valgrind (ctgrind) in CI for ML-KEM, ML-DSA, SLH-DSA, HQC, BIKE, FrodoKEM, LMS, XMSS and the hybrids; ML-DSA and SLH-DSA interoperability-tested against OpenSSL; key material zeroized (see [Security](#security) for what is and is not covered)
+- **Checked security properties** — Constant-time execution verified with Valgrind (ctgrind) in CI for ML-KEM, ML-DSA, SLH-DSA, HQC, BIKE, FrodoKEM, MAYO, LMS, XMSS and the hybrids; ML-DSA and SLH-DSA interoperability-tested against OpenSSL; key material zeroized (see [Security](#security) for what is and is not covered)
 - **Hybrid schemes** — Combine PQC with classical algorithms (X25519, Ed25519, NIST P-256)
 - **Stateful signatures** — LMS (RFC 8554) and XMSS (RFC 8391); the caller must persist the updated secret key after every signature, and the H20/H25 parameter sets cannot generate keys yet
 - **Zero external dependencies** — All primitives (SHA-2, SHA-3, SHAKE, Keccak, Curve25519, P-256) implemented in-library
@@ -875,7 +875,7 @@ this for the algorithms in [`tests/ct/ct_gate.txt`](tests/ct/ct_gate.txt):
 
 - ML-KEM, ML-DSA and SLH-DSA (all parameter sets)
 - the four hybrid schemes, including X25519, Ed25519 and P-256
-- BIKE, HQC and FrodoKEM
+- BIKE, HQC, FrodoKEM and MAYO
 - LMS-SHA256-H10 and XMSS-SHA2-10-256 (the larger LMS and XMSS sets
   share the signing code but take too long under Valgrind for every
   commit)
@@ -1043,7 +1043,7 @@ libpqc-dyber/
 │   │   │   ├── slhdsa/      SLH-DSA (FIPS 205)
 │   │   │   ├── fndsa/       FN-DSA (Falcon round 3; FIPS 206 pending)
 │   │   │   ├── sphincsplus/ SPHINCS+
-│   │   │   ├── mayo/        MAYO
+│   │   │   ├── mayo/        MAYO (MAYO-C round 2, vendored)
 │   │   │   ├── uov/         UOV
 │   │   │   ├── snova/       SNOVA
 │   │   │   ├── cross/       CROSS

@@ -827,9 +827,6 @@ static void test_experimental_gate(void)
         NULL
     };
     static const char *bad_sig[] = {
-#ifdef PQC_ENABLE_SIG_MAYO
-        "MAYO-1",
-#endif
 #ifdef PQC_ENABLE_SIG_SNOVA
         "SNOVA-24-5-4",
 #endif
