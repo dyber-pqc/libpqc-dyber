@@ -52,77 +52,80 @@ public final class Signature {
 
     /// NIST security level (1-5).
     public var securityLevel: Int {
-        Int(pqc_sig_security_level(handle))
+        Int(pqc_sig_security_level(handle).rawValue)
     }
 
-    /// Whether this is a stateful signature scheme.
+    /// Whether this is a stateful signature scheme (LMS, XMSS).
     public var isStateful: Bool {
         pqc_sig_is_stateful(handle) != 0
     }
 
     /// Generate a new keypair.
-    /// - Returns: A `KeyPair` containing the public and secret keys.
     /// - Throws: `PQCError.operationFailed` on failure.
     public func keygen() throws -> KeyPair {
         var pk = Data(count: publicKeySize)
         var sk = Data(count: secretKeySize)
-
-        let rc = pk.withUnsafeMutableBytes { pkPtr in
-            sk.withUnsafeMutableBytes { skPtr in
-                pqc_sig_keygen(handle,
-                               pkPtr.bindMemory(to: UInt8.self).baseAddress!,
-                               skPtr.bindMemory(to: UInt8.self).baseAddress!)
+        let rc = withMutableBytePointer(&pk) { pkPtr in
+            withMutableBytePointer(&sk) { skPtr in
+                pqc_sig_keygen(handle, pkPtr, skPtr)
             }
         }
-        guard rc == 0 else { throw PQCError.operationFailed(rc) }
+        try pqcCheck(rc)
         return KeyPair(publicKey: pk, secretKey: sk)
     }
 
-    /// Sign a message.
-    /// - Parameters:
-    ///   - message: The message to sign.
-    ///   - secretKey: The signer's secret key.
-    /// - Returns: The signature as `Data`.
-    /// - Throws: `PQCError.operationFailed` on failure.
+    /// Sign a message with a stateless scheme.
+    ///
+    /// Stateful schemes must use `signStateful(message:secretKey:)`; for them
+    /// this throws `PQCError.operationFailed(PQC_ERROR_NOT_SUPPORTED)`.
     public func sign(message: Data, secretKey: Data) throws -> Data {
+        try pqcCheckLength(secretKey, secretKeySize, "Secret key")
         var sigBuf = Data(count: maxSignatureSize)
-        var sigLen = maxSignatureSize
-
-        let rc = sigBuf.withUnsafeMutableBytes { sigPtr in
-            message.withUnsafeBytes { msgPtr in
-                secretKey.withUnsafeBytes { skPtr in
-                    pqc_sig_sign(handle,
-                                 sigPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                 &sigLen,
-                                 msgPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                 message.count,
-                                 skPtr.bindMemory(to: UInt8.self).baseAddress!)
+        var sigLen = sigBuf.count
+        let rc = withMutableBytePointer(&sigBuf) { sigPtr in
+            withBytePointer(message) { msgPtr in
+                withBytePointer(secretKey) { skPtr in
+                    pqc_sig_sign(handle, sigPtr, &sigLen, msgPtr, message.count, skPtr)
                 }
             }
         }
-        guard rc == 0 else { throw PQCError.operationFailed(rc) }
-        return sigBuf.prefix(sigLen)
+        try pqcCheck(rc)
+        return Data(sigBuf.prefix(sigLen))
+    }
+
+    /// Sign a message with a stateful scheme (LMS, XMSS).
+    ///
+    /// The library advances the one-time-key index stored in the secret key,
+    /// so `secretKey` is updated in place. Persist the updated key before
+    /// releasing the signature: signing again with an old copy reuses a
+    /// one-time key.
+    public func signStateful(message: Data, secretKey: inout Data) throws -> Data {
+        try pqcCheckLength(secretKey, secretKeySize, "Secret key")
+        var sigBuf = Data(count: maxSignatureSize)
+        var sigLen = sigBuf.count
+        let rc = withMutableBytePointer(&sigBuf) { sigPtr in
+            withBytePointer(message) { msgPtr in
+                withMutableBytePointer(&secretKey) { skPtr in
+                    pqc_sig_sign_stateful(handle, sigPtr, &sigLen, msgPtr, message.count, skPtr)
+                }
+            }
+        }
+        try pqcCheck(rc)
+        return Data(sigBuf.prefix(sigLen))
     }
 
     /// Verify a signature.
-    /// - Parameters:
-    ///   - message: The message that was signed.
-    ///   - signature: The signature to verify.
-    ///   - publicKey: The signer's public key.
-    /// - Returns: `true` if the signature is valid.
+    /// - Returns: `true` if the signature is valid, `false` otherwise.
     public func verify(message: Data, signature: Data, publicKey: Data) -> Bool {
-        let rc = message.withUnsafeBytes { msgPtr in
-            signature.withUnsafeBytes { sigPtr in
-                publicKey.withUnsafeBytes { pkPtr in
-                    pqc_sig_verify(handle,
-                                   msgPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                   message.count,
-                                   sigPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                   signature.count,
-                                   pkPtr.bindMemory(to: UInt8.self).baseAddress!)
+        guard publicKey.count == publicKeySize, !signature.isEmpty else { return false }
+        let rc = withBytePointer(message) { msgPtr in
+            withBytePointer(signature) { sigPtr in
+                withBytePointer(publicKey) { pkPtr in
+                    pqc_sig_verify(handle, msgPtr, message.count,
+                                   sigPtr, signature.count, pkPtr)
                 }
             }
         }
-        return rc == 0
+        return rc == PQC_OK
     }
 }
