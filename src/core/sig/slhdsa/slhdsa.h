@@ -233,6 +233,12 @@ int slhdsa_ht_verify(const uint8_t *msg,
 int pqc_slhdsa_keygen(uint8_t *pk, uint8_t *sk,
                        const slhdsa_params_t *p);
 
+/* slh_keygen_internal (FIPS 205 Algorithm 18) from seed = SK.seed ||
+ * SK.prf || PK.seed (3n bytes). Draws nothing from the RNG. */
+int pqc_slhdsa_keygen_internal(uint8_t *pk, uint8_t *sk,
+                                const uint8_t *seed,
+                                const slhdsa_params_t *p);
+
 /* Longest FIPS 205 context string (length-prefixed in one byte). */
 #define SLHDSA_MAX_CTX_BYTES 255
 

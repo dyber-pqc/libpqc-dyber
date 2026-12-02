@@ -25,6 +25,15 @@ typedef struct {
     pqc_status_t (*keygen)(uint8_t *pk, uint8_t *sk);
     pqc_status_t (*encaps)(uint8_t *ct, uint8_t *ss, const uint8_t *pk);
     pqc_status_t (*decaps)(uint8_t *ss, const uint8_t *ct, const uint8_t *sk);
+
+    /*
+     * Deterministic key generation from a seed of seed_size bytes, for
+     * schemes whose standard defines one (ML-KEM: d || z, FIPS 203 7.1).
+     * 0 / NULL otherwise. Must draw nothing from the RNG.
+     */
+    size_t seed_size;
+    pqc_status_t (*keygen_from_seed)(uint8_t *pk, uint8_t *sk,
+                                     const uint8_t *seed);
 } pqc_kem_vtable_t;
 
 struct pqc_kem_s {

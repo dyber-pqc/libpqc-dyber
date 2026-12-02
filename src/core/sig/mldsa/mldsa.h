@@ -35,6 +35,26 @@ pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
                                uint8_t *pk, uint8_t *sk);
 
 /**
+ * ML-DSA.KeyGen_internal(xi) (FIPS 204 Algorithm 6): the key pair for a
+ * 32-byte seed xi (RFC 9881 "seed" private key). Draws nothing from the
+ * RNG. xi may overlap pk or sk.
+ */
+pqc_status_t pqc_mldsa_keygen_internal(const pqc_mldsa_params_t *params,
+                                        uint8_t *pk, uint8_t *sk,
+                                        const uint8_t *xi);
+
+/**
+ * Recompute the public key belonging to an expanded secret key, checking
+ * that the secret key is internally consistent (s1, s2 in range, t0 and
+ * tr = H(pk) as key generation would produce them).
+ *
+ * @return PQC_OK, PQC_ERROR_INVALID_KEY if sk is inconsistent, or
+ *         PQC_ERROR_ALLOC.
+ */
+pqc_status_t pqc_mldsa_pk_from_sk(const pqc_mldsa_params_t *params,
+                                   uint8_t *pk, const uint8_t *sk);
+
+/**
  * Generate an ML-DSA signature (FIPS 204 Algorithm 2, ML-DSA.Sign, hedged).
  *
  * @param params   Parameter set.

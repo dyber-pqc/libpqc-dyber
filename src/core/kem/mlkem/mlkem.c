@@ -100,29 +100,25 @@ const pqc_mlkem_params_t PQC_MLKEM_1024 = {
 
 /*
  * Following the reference kem.c crypto_kem_keypair logic:
- *   1. Generate 2*SYMBYTES random coins
- *   2. indcpa_keypair_derand(pk, sk, coins)
- *   3. sk = sk_pke || pk || H(pk) || z
+ *   1. indcpa_keypair_derand(pk, sk, d)
+ *   2. sk = sk_pke || pk || H(pk) || z
  */
-pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
-                               uint8_t *pk,
-                               uint8_t *sk)
+pqc_status_t pqc_mlkem_keygen_internal(const pqc_mlkem_params_t *params,
+                                        uint8_t *pk,
+                                        uint8_t *sk,
+                                        const uint8_t *seed)
 {
-    uint8_t coins[2 * PQC_MLKEM_SYMBYTES];
-    pqc_status_t rc;
+    uint8_t dz[PQC_MLKEM_SEEDBYTES];
 
-    if (!params || !pk || !sk) {
+    if (!params || !pk || !sk || !seed) {
         return PQC_ERROR_INVALID_ARGUMENT;
     }
 
-    /* Generate random coins: first SYMBYTES = d, second SYMBYTES = z */
-    rc = pqc_randombytes(coins, 2 * PQC_MLKEM_SYMBYTES);
-    if (rc != PQC_OK) {
-        return PQC_ERROR_RNG_FAILED;
-    }
+    /* Work on a copy, so that seed may overlap the outputs. */
+    memcpy(dz, seed, PQC_MLKEM_SEEDBYTES);
 
-    /* IND-CPA key generation from first 32 bytes of coins */
-    pqc_mlkem_indcpa_keypair_derand(pk, sk, coins, params);
+    /* K-PKE.KeyGen(d) */
+    pqc_mlkem_indcpa_keypair_derand(pk, sk, dz, params);
 
     /* Assemble full secret key: sk = sk_pke || pk || H(pk) || z */
     memcpy(sk + params->indcpa_sk_bytes, pk, params->pk_bytes);
@@ -133,9 +129,33 @@ pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
 
     /* z (value for pseudo-random output on reject) */
     memcpy(sk + params->sk_bytes - PQC_MLKEM_SYMBYTES,
-           coins + PQC_MLKEM_SYMBYTES, PQC_MLKEM_SYMBYTES);
+           dz + PQC_MLKEM_SYMBYTES, PQC_MLKEM_SYMBYTES);
 
+    pqc_memzero(dz, sizeof dz);
     return PQC_OK;
+}
+
+/* ML-KEM.KeyGen (Algorithm 19): d || z from the RNG, then Algorithm 16. */
+pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
+                               uint8_t *pk,
+                               uint8_t *sk)
+{
+    uint8_t coins[PQC_MLKEM_SEEDBYTES];
+    pqc_status_t rc;
+
+    if (!params || !pk || !sk) {
+        return PQC_ERROR_INVALID_ARGUMENT;
+    }
+
+    /* Generate random coins: first SYMBYTES = d, second SYMBYTES = z */
+    rc = pqc_randombytes(coins, PQC_MLKEM_SEEDBYTES);
+    if (rc != PQC_OK) {
+        return PQC_ERROR_RNG_FAILED;
+    }
+
+    rc = pqc_mlkem_keygen_internal(params, pk, sk, coins);
+    pqc_memzero(coins, sizeof coins);
+    return rc;
 }
 
 /* ================================================================= */
@@ -177,6 +197,43 @@ static int mlkem_dk_hash_ok(const uint8_t *sk,
     ok = pqc_memcmp_ct(h, sk + params->sk_bytes - 2 * PQC_MLKEM_SYMBYTES,
                        PQC_MLKEM_SYMBYTES) == 0;
     PQC_CT_DECLASSIFY(&ok, sizeof ok);
+    return ok;
+}
+
+int pqc_mlkem_check_ek(const pqc_mlkem_params_t *params, const uint8_t *pk)
+{
+    return mlkem_ek_modulus_ok(pk, params);
+}
+
+int pqc_mlkem_check_dk(const pqc_mlkem_params_t *params, const uint8_t *sk)
+{
+    return mlkem_dk_hash_ok(sk, params) &&
+           mlkem_ek_modulus_ok(sk + params->indcpa_sk_bytes, params);
+}
+
+/*
+ * Pairwise consistency: K-PKE-encrypt a message to the ek inside dk and
+ * decrypt it with dk_pke. A dk whose secret vector does not belong to its
+ * ek (RFC 9935 Appendix C.4, second example) fails this, though it passes
+ * the hash check. The message and coins are derived from dk, so the test
+ * is deterministic. Returns 1 if dk passes.
+ */
+int pqc_mlkem_pct(const pqc_mlkem_params_t *params, const uint8_t *sk)
+{
+    uint8_t m[PQC_MLKEM_SYMBYTES], m2[PQC_MLKEM_SYMBYTES];
+    uint8_t coins[PQC_MLKEM_SYMBYTES];
+    uint8_t ct[1568]; /* max ciphertext size (ML-KEM-1024) */
+    int ok;
+
+    pqc_sha3_256(m, sk, params->sk_bytes);
+    pqc_sha3_256(coins, m, sizeof m);
+    pqc_mlkem_indcpa_enc(ct, m, sk + params->indcpa_sk_bytes, coins, params);
+    pqc_mlkem_indcpa_dec(m2, ct, sk, params);
+    ok = pqc_memcmp_ct(m, m2, sizeof m) == 0;
+    PQC_CT_DECLASSIFY(&ok, sizeof ok);
+    pqc_memzero(m, sizeof m);
+    pqc_memzero(m2, sizeof m2);
+    pqc_memzero(coins, sizeof coins);
     return ok;
 }
 
@@ -326,6 +383,10 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
                                                  const uint8_t *sk) {          \
         return pqc_mlkem_decaps(&PARAMS, ss, ct, sk);                          \
     }                                                                          \
+    static pqc_status_t mlkem_##SUFFIX##_keygen_seed(uint8_t *pk, uint8_t *sk, \
+                                                     const uint8_t *seed) {    \
+        return pqc_mlkem_keygen_internal(&PARAMS, pk, sk, seed);               \
+    }                                                                          \
     static const pqc_kem_vtable_t mlkem_##SUFFIX##_vtable = {                  \
         .algorithm_name    = PQC_KEM_ML_KEM_##SUFFIX,                          \
         .security_level    = PQC_SECURITY_LEVEL_##LEVEL,                       \
@@ -337,6 +398,8 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
         .keygen = mlkem_##SUFFIX##_keygen,                                     \
         .encaps = mlkem_##SUFFIX##_encaps,                                     \
         .decaps = mlkem_##SUFFIX##_decaps,                                     \
+        .seed_size = PQC_MLKEM_SEEDBYTES,                                      \
+        .keygen_from_seed = mlkem_##SUFFIX##_keygen_seed,                      \
     };
 
 DEFINE_MLKEM_OPS(512,  PQC_MLKEM_512,  1)

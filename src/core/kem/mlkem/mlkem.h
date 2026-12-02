@@ -42,6 +42,31 @@ pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
                                uint8_t *pk,
                                uint8_t *sk);
 
+/**
+ * ML-KEM.KeyGen_internal(d, z) (Algorithm 16): the key pair for a given
+ * 64-byte seed d || z (FIPS 203 section 7.1; RFC 9935 "seed" private key).
+ * Draws nothing from the RNG. seed may overlap pk or sk.
+ */
+pqc_status_t pqc_mlkem_keygen_internal(const pqc_mlkem_params_t *params,
+                                        uint8_t *pk,
+                                        uint8_t *sk,
+                                        const uint8_t *seed);
+
+/**
+ * FIPS 203 input checks. pqc_mlkem_check_ek() is the modulus check on an
+ * encapsulation key (section 7.2); pqc_mlkem_check_dk() is the hash check
+ * on a decapsulation key (section 7.3) plus the modulus check on the ek
+ * embedded in it. Both return 1 if the key passes, 0 if not.
+ */
+int pqc_mlkem_check_ek(const pqc_mlkem_params_t *params, const uint8_t *pk);
+int pqc_mlkem_check_dk(const pqc_mlkem_params_t *params, const uint8_t *sk);
+
+/**
+ * Pairwise consistency test on a decapsulation key: a K-PKE encryption to
+ * its ek must decrypt correctly under its dk_pke. Returns 1 if it does.
+ */
+int pqc_mlkem_pct(const pqc_mlkem_params_t *params, const uint8_t *sk);
+
 /* ------------------------------------------------------------------ */
 /*  ML-KEM.Encaps (Algorithm 17 in FIPS 203)                            */
 /* ------------------------------------------------------------------ */

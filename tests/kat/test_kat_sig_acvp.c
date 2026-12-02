@@ -24,6 +24,7 @@
  *   siggen  pqc_sig_sign_ctx(sk, msg, ctx)           -> signature
  *           (deterministic and hedged)
  *   sigver  pqc_sig_verify_ctx(pk, msg, ctx, sig)    -> accept / reject
+ *   seedgen the keygen vectors again, through pqc_sig_keygen_from_seed()
  *
  * Seeds and signing randomness are fed through the RNG hook, and a test
  * fails if the library draws a different number of bytes than the
@@ -148,8 +149,10 @@ static void record(tally_t *t, int ok, const char *kind, const char *alg,
 
 int main(int argc, char **argv)
 {
-    static const char *names[] = { "keygen", "siggen", "sigver" };
-    tally_t tally[3] = {{0, 0}};
+    /* "seedgen" is not a line type: it is the keygen vectors run again
+     * through pqc_sig_keygen_from_seed(). */
+    static const char *names[] = { "keygen", "siggen", "sigver", "seedgen" };
+    tally_t tally[4] = {{0, 0}};
     char *line = NULL;
     size_t cap = 0;
     FILE *f;
@@ -227,6 +230,29 @@ int main(int argc, char **argv)
                 else
                     record(&tally[kind], same_sha256(sk, skl, tok[5]),
                            names[kind], tok[1], tok[2], "sk differs");
+
+                /* The same vector through the seed API: the seed is given
+                 * directly and nothing may be drawn from the RNG. */
+                rng_len = 0; rng_pos = 0; rng_overrun = 0;
+                memset(pk, 0, pkl);
+                memset(sk, 0, skl);
+                if (pqc_sig_seed_size(sig) != lr)
+                    record(&tally[3], 0, names[3], tok[1], tok[2],
+                           "pqc_sig_seed_size() differs from the ACVP seed");
+                else if (pqc_sig_keygen_from_seed(sig, pk, sk, r, lr) != PQC_OK ||
+                         rng_pos != 0 || rng_overrun)
+                    record(&tally[3], 0, names[3], tok[1], tok[2],
+                           "keygen_from_seed failed or drew from the RNG");
+                else if (!same_sha256(pk, pkl, tok[4]))
+                    record(&tally[3], 0, names[3], tok[1], tok[2], "pk differs");
+                else if (!same_sha256(sk, skl, tok[5]))
+                    record(&tally[3], 0, names[3], tok[1], tok[2], "sk differs");
+                else
+                    record(&tally[3],
+                           pqc_sig_keygen_from_seed(sig, pk, sk, r, lr - 1) ==
+                               PQC_ERROR_INVALID_ARGUMENT,
+                           names[3], tok[1], tok[2],
+                           "a short seed was not rejected");
                 break;
 
             case 1: /* siggen ALG TCID sk msg ctx RNG H(sig) */
@@ -278,7 +304,7 @@ int main(int argc, char **argv)
     free(line);
     pqc_set_rng(NULL, NULL);
 
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         printf("  %s  %-7s %d/%d\n", tally[i].failed ? "FAIL" : "PASS",
                names[i], tally[i].run - tally[i].failed, tally[i].run);
         total_failed += tally[i].failed;

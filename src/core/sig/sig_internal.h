@@ -47,6 +47,16 @@ typedef struct {
                                const uint8_t *ctx, size_t ctxlen,
                                const uint8_t *sig, size_t siglen,
                                const uint8_t *pk);
+
+    /*
+     * Deterministic key generation from a seed of seed_size bytes, for
+     * schemes whose standard defines one (ML-DSA: xi, FIPS 204;
+     * SLH-DSA: SK.seed || SK.prf || PK.seed, FIPS 205). 0 / NULL
+     * otherwise. Must draw nothing from the RNG.
+     */
+    size_t seed_size;
+    pqc_status_t (*keygen_from_seed)(uint8_t *pk, uint8_t *sk,
+                                     const uint8_t *seed);
 } pqc_sig_vtable_t;
 
 struct pqc_sig_s {

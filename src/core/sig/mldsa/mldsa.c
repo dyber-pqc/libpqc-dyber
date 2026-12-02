@@ -132,22 +132,39 @@ static void mldsa_compute_mu(uint8_t mu[PQC_MLDSA_CRHBYTES],
 pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
                                uint8_t *pk, uint8_t *sk)
 {
+    uint8_t xi[PQC_MLDSA_SEEDBYTES];
+    pqc_status_t status;
+
+    if (!params || !pk || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    /* ML-DSA.KeyGen (Algorithm 1): xi from the RNG, then Algorithm 6 */
+    status = pqc_randombytes(xi, PQC_MLDSA_SEEDBYTES);
+    if (status != PQC_OK)
+        return PQC_ERROR_RNG_FAILED;
+
+    status = pqc_mldsa_keygen_internal(params, pk, sk, xi);
+    pqc_memzero(xi, sizeof xi);
+    return status;
+}
+
+/* ML-DSA.KeyGen_internal (Algorithm 6) */
+pqc_status_t pqc_mldsa_keygen_internal(const pqc_mldsa_params_t *params,
+                                        uint8_t *pk, uint8_t *sk,
+                                        const uint8_t *xi)
+{
     uint8_t seedbuf[2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_CRHBYTES];
     uint8_t tr[PQC_MLDSA_TRBYTES];
     const uint8_t *rho, *rhoprime, *key;
     pqc_mldsa_polyvecl mat[PQC_MLDSA_K_MAX];
     pqc_mldsa_polyvecl s1, s1hat;
     pqc_mldsa_polyveck s2, t1, t0;
-    pqc_status_t status;
 
-    if (!params || !pk || !sk)
+    if (!params || !pk || !sk || !xi)
         return PQC_ERROR_INVALID_ARGUMENT;
 
-    /* Get randomness for rho, rhoprime and key */
-    status = pqc_randombytes(seedbuf, PQC_MLDSA_SEEDBYTES);
-    if (status != PQC_OK)
-        return PQC_ERROR_RNG_FAILED;
-
+    /* (rho, rho', K) = H(xi || k || l) */
+    memcpy(seedbuf, xi, PQC_MLDSA_SEEDBYTES);
     seedbuf[PQC_MLDSA_SEEDBYTES + 0] = (uint8_t)params->k;
     seedbuf[PQC_MLDSA_SEEDBYTES + 1] = (uint8_t)params->l;
     pqc_shake256(seedbuf,
@@ -193,6 +210,78 @@ pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
     pqc_memzero(&t0, sizeof(t0));
 
     return PQC_OK;
+}
+
+/*
+ * Recompute the public key from an expanded secret key: t = A*s1 + s2,
+ * t1 = Power2Round(t).hi, pk = rho || t1. The key is rejected unless the
+ * s1 and s2 coefficients lie in [-eta, eta], the recomputed t0 equals the
+ * stored t0, and tr equals H(pk) -- that is, unless sk is what
+ * ML-DSA.KeyGen_internal produces for some (rho, K, s1, s2).
+ */
+pqc_status_t pqc_mldsa_pk_from_sk(const pqc_mldsa_params_t *params,
+                                   uint8_t *pk, const uint8_t *sk)
+{
+    uint8_t rho[PQC_MLDSA_SEEDBYTES], key[PQC_MLDSA_SEEDBYTES];
+    uint8_t tr[PQC_MLDSA_TRBYTES], tr2[PQC_MLDSA_TRBYTES];
+    uint8_t t0_packed[PQC_MLDSA_POLYT0_PACKEDBYTES];
+    pqc_mldsa_polyvecl *mat;
+    pqc_mldsa_polyvecl s1, s1hat;
+    pqc_mldsa_polyveck s2, t, t0, t0_stored;
+    const uint8_t *t0_in;
+    unsigned i;
+    int bad;
+    pqc_status_t rc = PQC_ERROR_INVALID_KEY;
+
+    if (!params || !pk || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    mat = (pqc_mldsa_polyvecl *)pqc_malloc(PQC_MLDSA_K_MAX * sizeof *mat);
+    if (!mat)
+        return PQC_ERROR_ALLOC;
+
+    pqc_mldsa_unpack_sk(rho, tr, key, &t0_stored, &s1, &s2, sk, params);
+
+    bad = pqc_mldsa_polyvecl_chknorm(&s1, (int32_t)params->eta + 1, params->l);
+    bad |= pqc_mldsa_polyveck_chknorm(&s2, (int32_t)params->eta + 1, params->k);
+
+    pqc_mldsa_polyvec_matrix_expand(mat, rho, params->k, params->l);
+    s1hat = s1;
+    pqc_mldsa_polyvecl_ntt(&s1hat, params->l);
+    pqc_mldsa_polyvec_matrix_pointwise(&t, mat, &s1hat, params->k, params->l);
+    pqc_mldsa_polyveck_reduce(&t, params->k);
+    pqc_mldsa_polyveck_invntt(&t, params->k);
+    pqc_mldsa_polyveck_add(&t, &t, &s2, params->k);
+    pqc_mldsa_polyveck_caddq(&t, params->k);
+    pqc_mldsa_polyveck_power2round(&t, &t0, &t, params->k);
+    pqc_mldsa_pack_pk(pk, rho, &t, params->k);
+
+    /* t0 is the last k * 416 bytes of sk */
+    t0_in = sk + params->sk_bytes - params->k * PQC_MLDSA_POLYT0_PACKEDBYTES;
+    for (i = 0; i < params->k; ++i) {
+        pqc_mldsa_polyt0_pack(t0_packed, &t0.vec[i]);
+        bad |= pqc_memcmp_ct(t0_packed, t0_in + i * PQC_MLDSA_POLYT0_PACKEDBYTES,
+                             PQC_MLDSA_POLYT0_PACKEDBYTES) != 0;
+    }
+
+    pqc_shake256(tr2, PQC_MLDSA_TRBYTES, pk, params->pk_bytes);
+    bad |= pqc_memcmp_ct(tr, tr2, PQC_MLDSA_TRBYTES) != 0;
+
+    /* Only the verdict on the key as a whole is released. */
+    PQC_CT_DECLASSIFY(&bad, sizeof bad);
+    if (!bad)
+        rc = PQC_OK;
+
+    pqc_memzero(key, sizeof key);
+    pqc_memzero(&s1, sizeof s1);
+    pqc_memzero(&s1hat, sizeof s1hat);
+    pqc_memzero(&s2, sizeof s2);
+    pqc_memzero(&t, sizeof t);
+    pqc_memzero(&t0, sizeof t0);
+    pqc_memzero(&t0_stored, sizeof t0_stored);
+    pqc_memzero(t0_packed, sizeof t0_packed);
+    pqc_free(mat, PQC_MLDSA_K_MAX * sizeof *mat);
+    return rc;
 }
 
 /* ================================================================= */
@@ -469,6 +558,12 @@ static pqc_status_t mldsa44_keygen(uint8_t *pk, uint8_t *sk)
     return pqc_mldsa_keygen(&PQC_MLDSA_44, pk, sk);
 }
 
+static pqc_status_t mldsa44_keygen_seed(uint8_t *pk, uint8_t *sk,
+                                       const uint8_t *seed)
+{
+    return pqc_mldsa_keygen_internal(&PQC_MLDSA_44, pk, sk, seed);
+}
+
 static pqc_status_t mldsa44_sign(uint8_t *sig, size_t *siglen,
                                   const uint8_t *msg, size_t msglen,
                                   const uint8_t *sk)
@@ -506,6 +601,12 @@ static pqc_status_t mldsa65_verify_ctx(const uint8_t *msg, size_t msglen,
 static pqc_status_t mldsa65_keygen(uint8_t *pk, uint8_t *sk)
 {
     return pqc_mldsa_keygen(&PQC_MLDSA_65, pk, sk);
+}
+
+static pqc_status_t mldsa65_keygen_seed(uint8_t *pk, uint8_t *sk,
+                                       const uint8_t *seed)
+{
+    return pqc_mldsa_keygen_internal(&PQC_MLDSA_65, pk, sk, seed);
 }
 
 static pqc_status_t mldsa65_sign(uint8_t *sig, size_t *siglen,
@@ -547,6 +648,12 @@ static pqc_status_t mldsa87_keygen(uint8_t *pk, uint8_t *sk)
     return pqc_mldsa_keygen(&PQC_MLDSA_87, pk, sk);
 }
 
+static pqc_status_t mldsa87_keygen_seed(uint8_t *pk, uint8_t *sk,
+                                       const uint8_t *seed)
+{
+    return pqc_mldsa_keygen_internal(&PQC_MLDSA_87, pk, sk, seed);
+}
+
 static pqc_status_t mldsa87_sign(uint8_t *sig, size_t *siglen,
                                   const uint8_t *msg, size_t msglen,
                                   const uint8_t *sk)
@@ -582,6 +689,8 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa44_sign_ctx,
         .verify_ctx         = mldsa44_verify_ctx,
+        .seed_size          = PQC_MLDSA_SEEDBYTES,
+        .keygen_from_seed   = mldsa44_keygen_seed,
     },
     {
         .algorithm_name     = "ML-DSA-65",
@@ -597,6 +706,8 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa65_sign_ctx,
         .verify_ctx         = mldsa65_verify_ctx,
+        .seed_size          = PQC_MLDSA_SEEDBYTES,
+        .keygen_from_seed   = mldsa65_keygen_seed,
     },
     {
         .algorithm_name     = "ML-DSA-87",
@@ -612,6 +723,8 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa87_sign_ctx,
         .verify_ctx         = mldsa87_verify_ctx,
+        .seed_size          = PQC_MLDSA_SEEDBYTES,
+        .keygen_from_seed   = mldsa87_keygen_seed,
     },
 };
 
