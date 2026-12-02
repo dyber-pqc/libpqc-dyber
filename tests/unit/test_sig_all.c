@@ -60,6 +60,18 @@ static int in_list(const char *name, const char *const *list)
     return 0;
 }
 
+/*
+ * The k-th (0..7) public-key byte to change: in the k-th sixteenth-wide
+ * slot, offset by k where the slot has room, so the eight positions are
+ * distinct and fall in different rows of a row-structured key.
+ */
+static size_t pk_tamper_pos(size_t pk_len, int k)
+{
+    size_t base = (pk_len * (size_t)(2 * k + 1)) / 16;
+    size_t next = k == 7 ? pk_len : (pk_len * (size_t)(2 * k + 3)) / 16;
+    return base + (size_t)k < next ? base + (size_t)k : base;
+}
+
 static pqc_status_t do_sign(const PQC_SIG *sig, uint8_t *out, size_t *len,
                             const uint8_t *msg, size_t msglen, uint8_t *sk)
 {
@@ -155,14 +167,18 @@ static int run_sig(const char *name)
      * and when the signature's matching variables are zero (for UOV over
      * GF(256), about one signature in 128) that equation's value does not
      * change. One bit in each of eight bytes spread across the key makes
-     * a miss negligible for every scheme.
+     * a miss negligible for every scheme, provided the eight changes land
+     * in different equations: UOV stores the key in rows of m coefficients
+     * (32 bytes for UOV-Is), and evenly spaced positions can all fall on
+     * the same equation, whose changes then cancel with probability 1/q.
+     * Adding k to each position moves every change to its own equation.
      */
     for (int k = 0; k < 8; k++)
-        pk[(pk_len * (size_t)(2 * k + 1)) / 16] ^= 0x01;
+        pk[pk_tamper_pos(pk_len, k)] ^= 0x01;
     bad |= accepted(sig, name, "a public key with eight bits changed",
                     message, sizeof(message), s1, len1, pk);
     for (int k = 0; k < 8; k++)
-        pk[(pk_len * (size_t)(2 * k + 1)) / 16] ^= 0x01;
+        pk[pk_tamper_pos(pk_len, k)] ^= 0x01;
 
     /* Another key pair's public key. */
     {
