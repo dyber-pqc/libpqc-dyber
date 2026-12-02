@@ -104,7 +104,9 @@ retries is random, so this varies from run to run).
 
 ## How it is checked
 
-- `tests/kat/test_kat_mceliece` regenerates the official response files
+- `tests/kat/test_kat_mceliece` (registered with CTest once per
+  parameter set, `test_kat_mceliece_<set>`) regenerates the official
+  response files
   `KAT/kem/<set>/kat_kem.rsp` (all 10 vectors each, from NIST's AES-256
   CTR DRBG) and compares their SHA-256 with the published files' from
   <https://classic.mceliece.org/nist/mceliece-kat-20221023.tar.gz>
