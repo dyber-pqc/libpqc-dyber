@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **NTRU is replaced by the round 3 reference implementation and works;
+  its keys, ciphertexts and shared secrets all change (breaking).** The
+  code in `src/core/kem/ntru` did not round-trip: `ntru_poly_inv_mod_q`
+  started its Newton lift from 1 instead of the inverse mod 2 and never
+  checked the result, decapsulation derived its coin from the decrypted
+  message and so could not reproduce encapsulation's random coin, and
+  all arithmetic was in Z_q[x]/(x^n - 1), where the specification inverts
+  and reduces modulo Phi_n = (x^n - 1)/(x - 1). It is
+  replaced by the NTRU team's reference implementation from the round 3
+  NIST submission (NIST-PQ-Submission-NTRU-20201016 from ntru.org,
+  identical to github.com/jschanck/ntru commit 6d1f44f53670, CC0),
+  vendored in `src/core/kem/ntru/ref` with the changes listed in
+  `src/core/kem/ntru/README.md`. It reproduces all 400 official
+  known-answer vectors (see Added). One of those changes fixes undefined
+  behaviour upstream: the schoolbook `poly_Rq_mul` multiplied two
+  `uint16_t` coefficients promoted to `int`, which overflows; it now
+  multiplies in `uint32_t`, which gives the same result mod 2^16.
+
+  The algorithm names stay NTRU-HPS-2048-509, NTRU-HPS-2048-677,
+  NTRU-HPS-4096-821 and NTRU-HRSS-701. The sizes are now the
+  specification's: public keys and ciphertexts 699 / 930 / 1,230 /
+  1,138 bytes and secret keys 935 / 1,234 / 1,590 / 1,450 bytes (the old
+  code packed all n coefficients instead of n - 1 and added a public-key
+  hash to the secret key); the shared secret stays 32 bytes. Keys and ciphertexts from
+  earlier releases do not work. NTRU is no longer experimental: it is
+  listed and `pqc_kem_new()` returns it without `pqc_set_experimental(1)`.
+  It has not yet been run under ctgrind and is not in the constant-time
+  gate.
+
+### Added
+
+- **Known-answer tests for NTRU.** `tests/kat/test_kat_ntru` regenerates
+  the official `KAT/<set>/PQCkemKAT_<sk bytes>.rsp` files of the round 3
+  submission (100 vectors per parameter set, NIST's AES-256 CTR DRBG) and
+  compares their SHA-256 with the published files', decapsulates every
+  vector, and checks that a ciphertext modified in its first bytes, its
+  middle or an unused bit of its last byte decapsulates to the rejection
+  secret SHA3-256(s || c) computed independently.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

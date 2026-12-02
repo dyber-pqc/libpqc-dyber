@@ -62,7 +62,7 @@ int pqc_kem_register_all(void) {
     pqc_kem_frodo_register();
 #endif
 #ifdef PQC_ENABLE_KEM_NTRU
-    REGISTER_EXPERIMENTAL(pqc_kem_ntru_register());
+    pqc_kem_ntru_register();
 #endif
 #ifdef PQC_ENABLE_KEM_NTRUPRIME
     REGISTER_EXPERIMENTAL(pqc_kem_ntruprime_register());
