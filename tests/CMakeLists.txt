@@ -71,6 +71,17 @@ if(PQC_ENABLE_KEM_HQC)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
+# NTRU against the official round 3 KATs (see tests/kat/test_kat_ntru.c).
+if(PQC_ENABLE_KEM_NTRU)
+    add_executable(test_kat_ntru kat/test_kat_ntru.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_ntru PRIVATE pqc_static)
+    target_include_directories(test_kat_ntru PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_ntru COMMAND test_kat_ntru)
+    set_tests_properties(test_kat_ntru PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).
 if(PQC_ENABLE_KEM_MLKEM)
     add_executable(test_kat_mlkem kat/test_kat_mlkem.c)
