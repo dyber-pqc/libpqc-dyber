@@ -83,8 +83,9 @@ they apply automatically to new algorithms.
   `/RTC`, where locals do not sit on the real stack or every frame is
   pre-filled.
 
-  With the wipe in place, all 222 checks pass, with gcc 13 (Release),
-  clang 18 (Debug) and MSVC (Release). The largest residue is at least 600
+  With the wipe in place, all 222 checks pass with gcc 13 (`-O0`, `-O1`,
+  Release), clang 18 (`-O0`, `-O1`, Release, and UBSan at `-O1`) and MSVC
+  (Release). The largest residue is at least 600
   bytes under the allowance. Two negative controls were run by hand (gcc
   13, Release) to show the test detects what it should:
   - **Stack wipe disabled:** all 222 checks fail.
@@ -99,9 +100,11 @@ they apply automatically to new algorithms.
 
 ## Stack wipe sizes
 
-Measured with gcc 13 on x86-64 at `-O2` and `-O0`, as the deepest stack
-use, through the public API, of keygen, encaps/decaps or signing. Each
-`*_STACK_KIB` value is the larger of the two in KiB, rounded up.
+Measured on x86-64 as the deepest stack use, through the public API, of
+keygen, encaps/decaps or signing: with gcc 13 at `-O0` and `-O2`, then
+checked with `test_zeroize` under gcc and clang 18 at `-O0`, `-O1` and
+Release, and MSVC Release. Each `*_STACK_KIB` value is the largest seen,
+in KiB, rounded up.
 `PQC_STACK_WIPE_KIB()` adds a 4 KiB margin. Every algorithm not listed
 uses less than the 32 KiB default:
 
@@ -119,14 +122,17 @@ uses less than the 32 KiB default:
 | sntrup761 / 857 / 953 / 1013 / 1277 | 57 / 63 / 70 / 75 / 99 KiB | +4 KiB |
 | ML-DSA-44 / 65 / 87, ML-DSA hybrids | 121 KiB | +4 KiB |
 | MAYO-1 / 2 / 3 / 5 | 53 / 19 / 102 / 180 KiB | +4 KiB |
-| SNOVA-24-5-4 / 25-8-3 / 28-17-3 | 85 / 51 / 135 KiB | +4 KiB |
+| SNOVA-24-5-4 / 25-8-3 / 28-17-3 | 85 / 88 / 259 KiB (the last two under clang `-O1`; gcc: 51 / 135) | +4 KiB |
 | CROSS-RSDP-128 / 192 / 256 (fast, small) | 11, 12 / 21, 21 / 33, 35 KiB | +4 KiB |
 
-The stack use is dominated by arrays, so it barely differs between `-O0`
-and `-O2`. Other compilers will differ somewhat. `test_zeroize` runs in
-every CI job that is not a sanitizer build (Linux gcc and clang, macOS,
-MinGW, MSVC Release, FreeBSD), so a compiler that needs more stack than the
-wipe covers fails there. When an algorithm is added or replaced, measure
+The stack use is dominated by arrays, so for most algorithms it barely
+differs between compilers and optimisation levels. SNOVA is the
+exception: clang at `-O1` uses almost twice gcc's stack for SNOVA-25-8-3
+signing and SNOVA-28-17-3, which `test_zeroize` caught, and its sizes
+follow clang. `test_zeroize` runs in every CI test job except the
+AddressSanitizer and MemorySanitizer builds: Linux gcc and clang, UBSan,
+macOS, MinGW, MSVC Release and FreeBSD. A compiler that needs more stack
+than the wipe covers therefore fails there. When an algorithm is added or replaced, measure
 it and set `stack_wipe_bytes` if it needs more than 32 KiB.
 `test_zeroize` prints each operation's depth, and fails if it is not
 covered.
@@ -225,9 +231,10 @@ family's `vendor_*.py` re-applies the library's changes).
   compiler makes outside the measured stack range. Values left in
   callee-saved registers are overwritten by later code, not by the library.
 - **Other compilers and flags.** The stack wipe covers what the algorithm
-  used only if `stack_wipe_bytes` is at least its depth. The sizes are
-  measured with gcc. `test_zeroize` checks them on each CI compiler, but
-  not on compilers CI does not run.
+  used only if `stack_wipe_bytes` is at least its depth. The sizes come
+  from gcc, clang and MSVC on x86-64. `test_zeroize` checks them on each
+  CI compiler and platform (including AArch64 Linux and macOS), but not
+  on compilers or flags CI does not use.
 - **Sanitizer builds.** Under ASan with `detect_stack_use_after_return`,
   locals live on a heap "fake stack" that the stack wipe does not reach.
   Sanitizer builds are for testing, not deployment.

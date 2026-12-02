@@ -237,8 +237,9 @@ signing does not depend on the generator.
 **Checked by:**
 
 - `test_zeroize`: for every algorithm and operation, the stack region the
-  algorithm used holds no data afterwards. It runs in every non-sanitizer
-  test job: Linux gcc and clang, macOS, MinGW, MSVC Release and FreeBSD.
+  algorithm used holds no data afterwards. It runs in every test job except
+  the AddressSanitizer and MemorySanitizer builds: Linux gcc and clang
+  (x86-64 and ARM64), UBSan, macOS, MinGW, MSVC Release and FreeBSD.
 - `test_rng`: a failed key generation leaves the secret-key buffer zero.
 
 **Residual risk:** listed under "Limits" in docs/zeroization.md, for

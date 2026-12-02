@@ -17,5 +17,5 @@
 #define SNOVA_VTABLE_NAME    PQC_SIG_SNOVA_28_17_3
 #define SNOVA_SECURITY_LEVEL PQC_SECURITY_LEVEL_1
 #define SNOVA_STANDARD       "None: not a SNOVA parameter set (Round 2 reference code at v=28, o=17, l=3)"
-#define SNOVA_STACK_KIB 135   /* measured stack use, KiB (docs/zeroization.md) */
+#define SNOVA_STACK_KIB 259   /* measured stack use, KiB: clang -O1 (docs/zeroization.md) */
 #include "snova_level.inc"
