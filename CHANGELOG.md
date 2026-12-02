@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **UOV is replaced by the round-2 reference implementation and is no
+  longer experimental (breaking for UOV).** The hand-written code in
+  `src/core/sig/uov` produced signatures that never verified, and UOV-Is
+  combined uov-Ip's key sizes with uov-Is's signature size. It is replaced by
+  the UOV team's portable reference implementation (tag `round2` of
+  github.com/pqov/pqov, CC0 or Apache-2.0), classic (uncompressed)
+  keys, vendored in `src/core/sig/uov/ref` with the changes listed in
+  `src/core/sig/uov/README.md`: SHAKE256 and the RNG come from the
+  library, and an RNG failure is reported instead of ignored. UOV-Is is
+  uov-Is ((160, 64) over GF(16)), UOV-IIIs is uov-III and UOV-Vs is
+  uov-V. Public and secret keys and signatures all change, and UOV-Is
+  keys grow to 412,160 B (public) and 348,704 B (secret); keys and
+  signatures from earlier releases must be regenerated. The algorithm
+  names are unchanged, and `pqc_sig_new()` now returns them without
+  `pqc_set_experimental(1)`. UOV is not yet in the ctgrind gate.
+
+### Added
+
+- **Known-answer tests for UOV.** `tests/kat/test_kat_uov` regenerates
+  the official round-2 response files for uov-Is, uov-III and uov-V
+  (100 vectors each, classic keys) with NIST's DRBG and compares their
+  SHA-256 with the published hashes; it also verifies every signature
+  and rejects modified messages and signatures. ctest runs it as
+  `test_kat_uov_Is`, `test_kat_uov_III` and `test_kat_uov_V`, labelled
+  `kat`.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

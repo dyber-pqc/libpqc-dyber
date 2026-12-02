@@ -19,11 +19,11 @@
 
 ---
 
-**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
+**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, the UOV signature, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
 
-Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
+Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
 
-**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, and HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md).
+**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md), and UOV is the UOV team's round-2 reference implementation, vendored with the changes listed in [`src/core/sig/uov/README.md`](src/core/sig/uov/README.md).
 
 ---
 
@@ -71,7 +71,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 
 ## Features
 
-- **NIST standards** — ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC (selected by NIST, FIPS 207 pending) and BIKE checked against their official known-answer tests
+- **NIST standards** — ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC (selected by NIST, FIPS 207 pending), BIKE and UOV checked against their official known-answer tests
 - **Every security level** — all parameter sets of each working family
 - **20 language bindings** — C, C++, C#, Go, Rust, Java, Python, JavaScript, TypeScript, PHP, Ruby, Swift, Kotlin, Scala, Dart, Perl, R, MATLAB, Shell CLI, ASM. CI builds and tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI; the others are untested
 - **Cross-platform** — Linux (x86_64, ARM64), macOS (x86_64, Apple Silicon), Windows (MSVC, MinGW) and FreeBSD, all in CI; other C11 platforms best-effort
@@ -108,7 +108,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 | **FN-DSA (Falcon)** | FIPS 206 (draft) | 1, 5 | NTRU lattices (hash-then-sign) | NIST Draft (~2027). Experimental: does not work yet, hidden by default |
 | **SPHINCS+** | — | 1, 3, 5 | Hash functions | Predecessor to SLH-DSA |
 | **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
-| **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate. Experimental: does not work yet, hidden by default |
+| **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate (round-2 reference, official KATs) |
 | **SNOVA** | NIST Round 2 | 1, 3, 5 | Non-commutative ring UOV | Candidate. Experimental: does not work yet, hidden by default |
 | **CROSS** | NIST Round 2 | 1, 3, 5 | Restricted Syndrome Decoding | Candidate. Experimental: does not work yet, hidden by default |
 | **LMS** | RFC 8554 | — | Hash-based (stateful) | Standardized |
@@ -195,7 +195,7 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | MAYO | MAYO-1 | 1 | 1,168 B | 24 B | 321 B |
 | MAYO | MAYO-3 | 3 | 2,656 B | 32 B | 577 B |
 | MAYO | MAYO-5 | 5 | 5,008 B | 40 B | 838 B |
-| UOV | UOV-Is | 1 | 278,432 B | 237,896 B | 96 B |
+| UOV | UOV-Is | 1 | 412,160 B | 348,704 B | 96 B |
 | UOV | UOV-IIIs | 3 | 1,225,440 B | 1,044,320 B | 200 B |
 | UOV | UOV-Vs | 5 | 2,869,440 B | 2,436,704 B | 260 B |
 | SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 100 B |
@@ -856,6 +856,9 @@ this for the algorithms in [`tests/ct/ct_gate.txt`](tests/ct/ct_gate.txt):
   share the signing code but take too long under Valgrind for every
   commit)
 
+UOV reproduces its official known-answer tests but is not in the gate
+yet: it has not been through a ctgrind review.
+
 The remaining families are not yet functionally correct, so a timing
 result for them would mean nothing; they are hidden unless the caller
 opts in with `pqc_set_experimental(1)`. See the Known issues in
@@ -1073,7 +1076,7 @@ libpqc-dyber/
 ### What's the difference between libpqc-dyber and liboqs?
 
 Both implement post-quantum algorithms, but libpqc-dyber:
-- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA and HQC build on the public-domain reference implementations (see Provenance above)
+- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA, HQC and UOV build on the public-domain reference implementations (see Provenance above)
 - Uses NIST FIPS standard names (ML-KEM, ML-DSA, etc.)
 - Provides 20 language bindings (CI tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI)
 - Has zero external dependencies
@@ -1114,8 +1117,9 @@ FN-DSA key generation fails and MAYO and SNOVA signatures do not verify.
 As of 0.3.0, CI checks ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA
 (FIPS 205) against NIST's ACVP test vectors, and ML-DSA and SLH-DSA
 against OpenSSL 3.5 in both directions; BIKE reproduces its official
-round 4 known-answer tests, and as of 0.3.1 HQC reproduces the official
-HQC v5.1 known-answer tests. The hash layer and the classical hybrid
+round 4 known-answer tests, as of 0.3.1 HQC reproduces the official
+HQC v5.1 known-answer tests, and UOV reproduces the official round-2
+known-answer tests. The hash layer and the classical hybrid
 primitives are checked against published vectors, and these algorithms
 are checked for constant-time execution (see Security). Passing NIST's
 test vectors is not the same as a CAVP or CMVP certificate: the library
