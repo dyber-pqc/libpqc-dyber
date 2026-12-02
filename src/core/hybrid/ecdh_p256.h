@@ -35,6 +35,21 @@ int ecdh_p256_keygen(uint8_t pk[65], uint8_t sk[32]);
 int ecdh_p256_shared_secret(uint8_t ss[32], const uint8_t pk[65],
                              const uint8_t sk[32]);
 
+/**
+ * Compute the raw ECDH shared secret: the 32-byte big-endian x-coordinate
+ * of sk * pk (SP 800-56A Z; the TLS 1.3 ECDHE shared secret, RFC 8446
+ * section 7.4.2). pk must be an uncompressed point on the curve and sk in
+ * [1, n-1]. Returns 0 on success, -1 otherwise (ss is then not written).
+ */
+int ecdh_p256_shared_secret_x(uint8_t ss[32], const uint8_t pk[65],
+                              const uint8_t sk[32]);
+
+/**
+ * pk = sk * G, uncompressed (04 || X || Y). Returns -1 if sk is not in
+ * [1, n-1].
+ */
+int ecdh_p256_public_key(uint8_t pk[65], const uint8_t sk[32]);
+
 #ifdef __cplusplus
 }
 #endif

@@ -6,8 +6,10 @@
  * ECDH over NIST P-256.
  *
  * Key agreement using elliptic curve Diffie-Hellman on the NIST P-256
- * curve. The shared secret is the SHA-256 hash of the x-coordinate of
- * the shared point.
+ * curve. ecdh_p256_shared_secret_x() returns the x-coordinate of the
+ * shared point (the SP 800-56A / TLS 1.3 shared secret);
+ * ecdh_p256_shared_secret() returns its SHA-256 hash, which is what the
+ * library's own ML-KEM-1024+P256 combiner uses.
  */
 
 #include <string.h>
@@ -65,6 +67,37 @@ int ecdh_p256_keygen(uint8_t pk[65], uint8_t sk[32])
 int ecdh_p256_shared_secret(uint8_t ss[32], const uint8_t pk[65],
                              const uint8_t sk[32])
 {
+    uint8_t x[32];
+
+    if (ecdh_p256_shared_secret_x(x, pk, sk) != 0)
+        return -1;
+
+    /* Hash the x-coordinate to produce the shared secret */
+    pqc_sha256(ss, x, 32);
+    pqc_memzero(x, sizeof(x));
+    return 0;
+}
+
+int ecdh_p256_public_key(uint8_t pk[65], const uint8_t sk[32])
+{
+    p256_fe sk_fe;
+    p256_scalar_frombytes(sk_fe, sk);
+    int out_of_range = p256_fe_is_zero(sk_fe) | (p256_fe_cmp(sk_fe, P256_N) >= 0);
+    pqc_memzero(sk_fe, sizeof(sk_fe));
+    /* Only a malformed key fails this, and it is rejected outright. */
+    PQC_CT_DECLASSIFY(&out_of_range, sizeof out_of_range);
+    if (out_of_range)
+        return -1;
+
+    p256_point Q;
+    p256_point_scalar_mult_base(&Q, sk);
+    p256_point_encode(pk, &Q);
+    return 0;
+}
+
+int ecdh_p256_shared_secret_x(uint8_t ss[32], const uint8_t pk[65],
+                              const uint8_t sk[32])
+{
     /* Decode the peer's public key */
     p256_point P;
     if (p256_point_decode(&P, pk) != 0)
@@ -93,14 +126,9 @@ int ecdh_p256_shared_secret(uint8_t ss[32], const uint8_t pk[65],
     if (at_infinity)
         return -1;
 
-    /* Extract x-coordinate */
-    uint8_t x[32], y[32];
-    p256_point_to_affine(x, y, &S);
-
-    /* Hash the x-coordinate to produce the shared secret */
-    pqc_sha256(ss, x, 32);
-
-    pqc_memzero(x, sizeof(x));
+    /* The x-coordinate of the shared point, big-endian */
+    uint8_t y[32];
+    p256_point_to_affine(ss, y, &S);
     pqc_memzero(y, sizeof(y));
 
     return 0;
