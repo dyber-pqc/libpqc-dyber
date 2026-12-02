@@ -100,18 +100,21 @@ const pqc_mldsa_params_t PQC_MLDSA_87 = {
  * ML-DSA.Sign_internal on the raw message. That is a different function from
  * ML-DSA.Sign: its signatures do not verify under any conformant
  * implementation, and it gave callers no way to bind a context string. The
- * leading 0x00 is the domain separator between pure ML-DSA and HashML-DSA
- * (which uses 0x01); HashML-DSA is not implemented here.
+ * leading byte is the domain separator between pure ML-DSA (0x00) and
+ * HashML-DSA (0x01, FIPS 204 Algorithms 4 and 5), whose M' is
+ * 0x01 || IntegerToBytes(|ctx|, 1) || ctx || OID || PH(M): for it, msg is
+ * OID || PH(M).
  */
 static void mldsa_compute_mu(uint8_t mu[PQC_MLDSA_CRHBYTES],
                              const uint8_t tr[PQC_MLDSA_TRBYTES],
+                             uint8_t domain,
                              const uint8_t *ctx, size_t ctxlen,
                              const uint8_t *msg, size_t msglen)
 {
     pqc_shake256_ctx state;
     uint8_t prefix[2];
 
-    prefix[0] = 0x00;
+    prefix[0] = domain;
     prefix[1] = (uint8_t)ctxlen;   /* callers have checked ctxlen <= 255 */
 
     pqc_shake256_init(&state);
@@ -123,6 +126,20 @@ static void mldsa_compute_mu(uint8_t mu[PQC_MLDSA_CRHBYTES],
     pqc_shake256_finalize(&state);
     pqc_shake256_squeeze(&state, mu, PQC_MLDSA_CRHBYTES);
 }
+
+/*
+ * What is being signed or verified: either an external mu (FIPS 204
+ * Algorithms 7 and 8 from step 7 on, mu supplied by the caller), or the
+ * pieces of M' from which mu is computed.
+ */
+typedef struct {
+    const uint8_t *mu;          /* external mu, or NULL */
+    uint8_t domain;             /* 0x00 pure, 0x01 HashML-DSA */
+    const uint8_t *ctx;
+    size_t ctxlen;
+    const uint8_t *msg;         /* M, or OID || PH(M) */
+    size_t msglen;
+} mldsa_message_t;
 
 /* ================================================================= */
 /*  ML-DSA.KeyGen                                                      */
@@ -214,11 +231,80 @@ static int mldsa_reject(int r)
 
 /* ================================================================= */
 
+static pqc_status_t mldsa_sign_impl(const pqc_mldsa_params_t *params,
+                                    uint8_t *sig, size_t *siglen,
+                                    const mldsa_message_t *m,
+                                    const uint8_t *sk);
+
 pqc_status_t pqc_mldsa_sign(const pqc_mldsa_params_t *params,
                              uint8_t *sig, size_t *siglen,
                              const uint8_t *msg, size_t msglen,
                              const uint8_t *ctx, size_t ctxlen,
                              const uint8_t *sk)
+{
+    mldsa_message_t m = { NULL, 0x00, NULL, 0, NULL, 0 };
+
+    if (!params || !sig || !siglen || !msg || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_INVALID_ARGUMENT;
+    m.ctx = ctx; m.ctxlen = ctxlen;
+    m.msg = msg; m.msglen = msglen;
+    return mldsa_sign_impl(params, sig, siglen, &m, sk);
+}
+
+pqc_status_t pqc_mldsa_sign_prehash(const pqc_mldsa_params_t *params,
+                                     uint8_t *sig, size_t *siglen,
+                                     const uint8_t *oid_ph, size_t oid_ph_len,
+                                     const uint8_t *ctx, size_t ctxlen,
+                                     const uint8_t *sk)
+{
+    mldsa_message_t m = { NULL, 0x01, NULL, 0, NULL, 0 };
+
+    if (!params || !sig || !siglen || !oid_ph || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_INVALID_ARGUMENT;
+    m.ctx = ctx; m.ctxlen = ctxlen;
+    m.msg = oid_ph; m.msglen = oid_ph_len;
+    return mldsa_sign_impl(params, sig, siglen, &m, sk);
+}
+
+pqc_status_t pqc_mldsa_sign_mu(const pqc_mldsa_params_t *params,
+                                uint8_t *sig, size_t *siglen,
+                                const uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                const uint8_t *sk)
+{
+    mldsa_message_t m = { NULL, 0x00, NULL, 0, NULL, 0 };
+
+    if (!params || !sig || !siglen || !mu || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    m.mu = mu;
+    return mldsa_sign_impl(params, sig, siglen, &m, sk);
+}
+
+pqc_status_t pqc_mldsa_compute_mu(const pqc_mldsa_params_t *params,
+                                   uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                   const uint8_t *msg, size_t msglen,
+                                   const uint8_t *ctx, size_t ctxlen,
+                                   const uint8_t *pk)
+{
+    uint8_t tr[PQC_MLDSA_TRBYTES];
+
+    if (!params || !mu || !msg || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_INVALID_ARGUMENT;
+    /* tr = H(pk, 64) (FIPS 204 Algorithm 8 step 6), then step 7. */
+    pqc_shake256(tr, PQC_MLDSA_TRBYTES, pk, params->pk_bytes);
+    mldsa_compute_mu(mu, tr, 0x00, ctx, ctxlen, msg, msglen);
+    return PQC_OK;
+}
+
+static pqc_status_t mldsa_sign_impl(const pqc_mldsa_params_t *params,
+                                    uint8_t *sig, size_t *siglen,
+                                    const mldsa_message_t *m,
+                                    const uint8_t *sk)
 {
     unsigned int n;
     uint8_t seedbuf[2 * PQC_MLDSA_SEEDBYTES + PQC_MLDSA_TRBYTES +
@@ -231,11 +317,6 @@ pqc_status_t pqc_mldsa_sign(const pqc_mldsa_params_t *params,
     pqc_mldsa_poly cp;
     pqc_shake256_ctx state;
 
-    if (!params || !sig || !siglen || !msg || !sk)
-        return PQC_ERROR_INVALID_ARGUMENT;
-    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
-        return PQC_ERROR_INVALID_ARGUMENT;
-
     rho = seedbuf;
     tr = rho + PQC_MLDSA_SEEDBYTES;
     key = tr + PQC_MLDSA_TRBYTES;
@@ -244,8 +325,13 @@ pqc_status_t pqc_mldsa_sign(const pqc_mldsa_params_t *params,
 
     pqc_mldsa_unpack_sk(rho, tr, key, &t0, &s1, &s2, sk, params);
 
-    /* mu = H(tr || M', 64), M' = 0x00 || |ctx| || ctx || M */
-    mldsa_compute_mu(mu, tr, ctx, ctxlen, msg, msglen);
+    /* mu = H(tr || M', 64), M' = domain || |ctx| || ctx || M, unless the
+     * caller supplied mu (external mu). */
+    if (m->mu)
+        memcpy(mu, m->mu, PQC_MLDSA_CRHBYTES);
+    else
+        mldsa_compute_mu(mu, tr, m->domain, m->ctx, m->ctxlen,
+                         m->msg, m->msglen);
 
     /* Compute rhoprime = CRH(key, rnd, mu)
      * Use hedged signing: rnd is random.  On RNG failure rnd would be
@@ -363,11 +449,65 @@ rej:
 /*  Reference: crypto_sign_verify_internal in pq-crystals/dilithium    */
 /* ================================================================= */
 
+static pqc_status_t mldsa_verify_impl(const pqc_mldsa_params_t *params,
+                                      const mldsa_message_t *m,
+                                      const uint8_t *sig, size_t siglen,
+                                      const uint8_t *pk);
+
 pqc_status_t pqc_mldsa_verify(const pqc_mldsa_params_t *params,
                                const uint8_t *msg, size_t msglen,
                                const uint8_t *ctx, size_t ctxlen,
                                const uint8_t *sig, size_t siglen,
                                const uint8_t *pk)
+{
+    mldsa_message_t m = { NULL, 0x00, NULL, 0, NULL, 0 };
+
+    if (!params || !msg || !sig || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    /* FIPS 204 Algorithm 3, step 1: a context longer than 255 bytes is
+     * not an error to report, it is a signature that does not verify. */
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_VERIFICATION_FAILED;
+    m.ctx = ctx; m.ctxlen = ctxlen;
+    m.msg = msg; m.msglen = msglen;
+    return mldsa_verify_impl(params, &m, sig, siglen, pk);
+}
+
+pqc_status_t pqc_mldsa_verify_prehash(const pqc_mldsa_params_t *params,
+                                       const uint8_t *oid_ph, size_t oid_ph_len,
+                                       const uint8_t *ctx, size_t ctxlen,
+                                       const uint8_t *sig, size_t siglen,
+                                       const uint8_t *pk)
+{
+    mldsa_message_t m = { NULL, 0x01, NULL, 0, NULL, 0 };
+
+    if (!params || !oid_ph || !sig || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    /* FIPS 204 Algorithm 5, step 1, as above. */
+    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return PQC_ERROR_VERIFICATION_FAILED;
+    m.ctx = ctx; m.ctxlen = ctxlen;
+    m.msg = oid_ph; m.msglen = oid_ph_len;
+    return mldsa_verify_impl(params, &m, sig, siglen, pk);
+}
+
+pqc_status_t pqc_mldsa_verify_mu(const pqc_mldsa_params_t *params,
+                                  const uint8_t mu[PQC_MLDSA_CRHBYTES],
+                                  const uint8_t *sig, size_t siglen,
+                                  const uint8_t *pk)
+{
+    mldsa_message_t m = { NULL, 0x00, NULL, 0, NULL, 0 };
+
+    if (!params || !mu || !sig || !pk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+    m.mu = mu;
+    return mldsa_verify_impl(params, &m, sig, siglen, pk);
+}
+
+static pqc_status_t mldsa_verify_impl(const pqc_mldsa_params_t *params,
+                                      const mldsa_message_t *m,
+                                      const uint8_t *sig, size_t siglen,
+                                      const uint8_t *pk)
 {
     unsigned int i;
     uint8_t buf[PQC_MLDSA_K_MAX * 192]; /* max k * polyw1_packed */
@@ -380,13 +520,6 @@ pqc_status_t pqc_mldsa_verify(const pqc_mldsa_params_t *params,
     pqc_mldsa_polyveck t1, w1, h;
     pqc_shake256_ctx state;
 
-    if (!params || !msg || !sig || !pk)
-        return PQC_ERROR_INVALID_ARGUMENT;
-    /* FIPS 204 Algorithm 3, step 1: a context longer than 255 bytes is
-     * not an error to report, it is a signature that does not verify. */
-    if (ctxlen > PQC_MLDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
-        return PQC_ERROR_VERIFICATION_FAILED;
-
     if (siglen != params->sig_bytes)
         return PQC_ERROR_VERIFICATION_FAILED;
 
@@ -397,11 +530,15 @@ pqc_status_t pqc_mldsa_verify(const pqc_mldsa_params_t *params,
             params->gamma1 - (int32_t)params->beta, params->l))
         return PQC_ERROR_VERIFICATION_FAILED;
 
-    /* tr = H(pk, 64); mu = H(tr || M', 64) as in sign */
-    {
+    /* tr = H(pk, 64); mu = H(tr || M', 64) as in sign, unless the caller
+     * supplied mu (external mu). */
+    if (m->mu) {
+        memcpy(mu, m->mu, PQC_MLDSA_CRHBYTES);
+    } else {
         uint8_t tr[PQC_MLDSA_TRBYTES];
         pqc_shake256(tr, PQC_MLDSA_TRBYTES, pk, params->pk_bytes);
-        mldsa_compute_mu(mu, tr, ctx, ctxlen, msg, msglen);
+        mldsa_compute_mu(mu, tr, m->domain, m->ctx, m->ctxlen,
+                         m->msg, m->msglen);
     }
 
     /* Matrix-vector multiplication; compute Az - c*2^d*t1 */
@@ -563,6 +700,41 @@ static pqc_status_t mldsa87_verify(const uint8_t *msg, size_t msglen,
                             sig, siglen, pk);
 }
 
+/* HashML-DSA and external mu, for each parameter set. */
+#define MLDSA_EXTRA_OPS(name, params)                                        \
+static pqc_status_t name##_sign_prehash(uint8_t *sig, size_t *siglen,       \
+        const uint8_t *oid_ph, size_t oid_ph_len,                            \
+        const uint8_t *ctx, size_t ctxlen, const uint8_t *sk)                \
+{ return pqc_mldsa_sign_prehash(params, sig, siglen, oid_ph, oid_ph_len,     \
+                                ctx, ctxlen, sk); }                          \
+static pqc_status_t name##_verify_prehash(                                   \
+        const uint8_t *oid_ph, size_t oid_ph_len,                            \
+        const uint8_t *ctx, size_t ctxlen,                                   \
+        const uint8_t *sig, size_t siglen, const uint8_t *pk)                \
+{ return pqc_mldsa_verify_prehash(params, oid_ph, oid_ph_len, ctx, ctxlen,   \
+                                  sig, siglen, pk); }                        \
+static pqc_status_t name##_compute_mu(uint8_t *mu,                           \
+        const uint8_t *msg, size_t msglen,                                   \
+        const uint8_t *ctx, size_t ctxlen, const uint8_t *pk)                \
+{ return pqc_mldsa_compute_mu(params, mu, msg, msglen, ctx, ctxlen, pk); }   \
+static pqc_status_t name##_sign_mu(uint8_t *sig, size_t *siglen,             \
+        const uint8_t *mu, const uint8_t *sk)                                \
+{ return pqc_mldsa_sign_mu(params, sig, siglen, mu, sk); }                   \
+static pqc_status_t name##_verify_mu(const uint8_t *mu,                      \
+        const uint8_t *sig, size_t siglen, const uint8_t *pk)                \
+{ return pqc_mldsa_verify_mu(params, mu, sig, siglen, pk); }
+
+MLDSA_EXTRA_OPS(mldsa44, &PQC_MLDSA_44)
+MLDSA_EXTRA_OPS(mldsa65, &PQC_MLDSA_65)
+MLDSA_EXTRA_OPS(mldsa87, &PQC_MLDSA_87)
+
+#define MLDSA_EXTRA_VTABLE(name)                \
+        .sign_prehash       = name##_sign_prehash,   \
+        .verify_prehash     = name##_verify_prehash, \
+        .compute_mu         = name##_compute_mu,     \
+        .sign_mu            = name##_sign_mu,        \
+        .verify_mu          = name##_verify_mu
+
 /* ================================================================= */
 /*  Registration                                                       */
 /* ================================================================= */
@@ -582,6 +754,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa44_sign_ctx,
         .verify_ctx         = mldsa44_verify_ctx,
+        MLDSA_EXTRA_VTABLE(mldsa44),
     },
     {
         .algorithm_name     = "ML-DSA-65",
@@ -597,6 +770,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa65_sign_ctx,
         .verify_ctx         = mldsa65_verify_ctx,
+        MLDSA_EXTRA_VTABLE(mldsa65),
     },
     {
         .algorithm_name     = "ML-DSA-87",
@@ -612,6 +786,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa87_sign_ctx,
         .verify_ctx         = mldsa87_verify_ctx,
+        MLDSA_EXTRA_VTABLE(mldsa87),
     },
 };
 

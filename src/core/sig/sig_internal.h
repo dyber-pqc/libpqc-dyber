@@ -47,6 +47,33 @@ typedef struct {
                                const uint8_t *ctx, size_t ctxlen,
                                const uint8_t *sig, size_t siglen,
                                const uint8_t *pk);
+    /*
+     * Pre-hash variants (HashML-DSA, HashSLH-DSA). oid_ph is the DER
+     * encoding of the hash function's OID followed by PH(M); the scheme
+     * signs M' = 0x01 || |ctx| || ctx || oid_ph. The dispatcher has
+     * checked ctxlen <= 255. NULL for schemes without a pre-hash mode.
+     */
+    pqc_status_t (*sign_prehash)(uint8_t *sig, size_t *siglen,
+                                 const uint8_t *oid_ph, size_t oid_ph_len,
+                                 const uint8_t *ctx, size_t ctxlen,
+                                 const uint8_t *sk);
+    pqc_status_t (*verify_prehash)(const uint8_t *oid_ph, size_t oid_ph_len,
+                                   const uint8_t *ctx, size_t ctxlen,
+                                   const uint8_t *sig, size_t siglen,
+                                   const uint8_t *pk);
+    /*
+     * ML-DSA external mu: compute mu from pk, M and ctx; sign and verify
+     * a given 64-byte mu. NULL for other schemes.
+     */
+    pqc_status_t (*compute_mu)(uint8_t *mu,
+                               const uint8_t *msg, size_t msglen,
+                               const uint8_t *ctx, size_t ctxlen,
+                               const uint8_t *pk);
+    pqc_status_t (*sign_mu)(uint8_t *sig, size_t *siglen,
+                            const uint8_t *mu, const uint8_t *sk);
+    pqc_status_t (*verify_mu)(const uint8_t *mu,
+                              const uint8_t *sig, size_t siglen,
+                              const uint8_t *pk);
 } pqc_sig_vtable_t;
 
 struct pqc_sig_s {

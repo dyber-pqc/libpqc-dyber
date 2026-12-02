@@ -155,7 +155,7 @@ if(PQC_ENABLE_KEM_NTRUPRIME)
 endif()
 
 # Signature sources
-set(PQC_SIG_SOURCES src/core/sig/sig.c)
+set(PQC_SIG_SOURCES src/core/sig/sig.c src/core/sig/sig_prehash.c)
 if(PQC_ENABLE_SIG_MLDSA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/mldsa/mldsa.c

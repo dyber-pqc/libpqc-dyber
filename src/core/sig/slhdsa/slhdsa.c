@@ -362,6 +362,50 @@ int pqc_slhdsa_verify_ctx(const uint8_t *msg, size_t msglen,
 }
 
 /* ------------------------------------------------------------------ */
+/* HashSLH-DSA (FIPS 205 Algorithms 23 and 25)                          */
+/*                                                                      */
+/* M' = toByte(1, 1) || toByte(|ctx|, 1) || ctx || OID || PH(M); the    */
+/* caller passes oid_ph = OID || PH(M).                                 */
+/* ------------------------------------------------------------------ */
+
+int pqc_slhdsa_sign_prehash(uint8_t *sig, size_t *siglen,
+                             const uint8_t *oid_ph, size_t oid_ph_len,
+                             const uint8_t *ctx, size_t ctxlen,
+                             const uint8_t *sk,
+                             const slhdsa_params_t *p)
+{
+    uint8_t pfx[2 + SLHDSA_MAX_CTX_BYTES];
+
+    if (ctxlen > SLHDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return (int)PQC_ERROR_INVALID_ARGUMENT;
+    pfx[0] = 0x01;
+    pfx[1] = (uint8_t)ctxlen;
+    if (ctxlen)
+        memcpy(pfx + 2, ctx, ctxlen);
+    return pqc_slhdsa_sign(sig, siglen, pfx, 2 + ctxlen, oid_ph, oid_ph_len,
+                           sk, p);
+}
+
+int pqc_slhdsa_verify_prehash(const uint8_t *oid_ph, size_t oid_ph_len,
+                               const uint8_t *ctx, size_t ctxlen,
+                               const uint8_t *sig, size_t siglen,
+                               const uint8_t *pk,
+                               const slhdsa_params_t *p)
+{
+    uint8_t pfx[2 + SLHDSA_MAX_CTX_BYTES];
+
+    /* Algorithm 25 step 1: |ctx| > 255 is "return false". */
+    if (ctxlen > SLHDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return (int)PQC_ERROR_VERIFICATION_FAILED;
+    pfx[0] = 0x01;
+    pfx[1] = (uint8_t)ctxlen;
+    if (ctxlen)
+        memcpy(pfx + 2, ctx, ctxlen);
+    return pqc_slhdsa_verify(pfx, 2 + ctxlen, oid_ph, oid_ph_len,
+                             sig, siglen, pk, p);
+}
+
+/* ------------------------------------------------------------------ */
 /* Vtable wrapper functions                                             */
 /*                                                                      */
 /* Each parameter set gets keygen/sign/verify wrappers that call the    */
@@ -414,6 +458,30 @@ static pqc_status_t slhdsa_##suffix##_verify_ctx(                        \
     return (pqc_status_t)pqc_slhdsa_verify_ctx(msg, msglen, ctx, ctxlen, \
                                                 sig, siglen, pk,         \
                                                 params_ptr);             \
+}                                                                        \
+                                                                         \
+static pqc_status_t slhdsa_##suffix##_sign_prehash(                      \
+        uint8_t *sig, size_t *siglen,                                    \
+        const uint8_t *oid_ph, size_t oid_ph_len,                        \
+        const uint8_t *ctx, size_t ctxlen,                               \
+        const uint8_t *sk)                                               \
+{                                                                        \
+    return (pqc_status_t)pqc_slhdsa_sign_prehash(sig, siglen, oid_ph,    \
+                                                  oid_ph_len, ctx,       \
+                                                  ctxlen, sk,            \
+                                                  params_ptr);           \
+}                                                                        \
+                                                                         \
+static pqc_status_t slhdsa_##suffix##_verify_prehash(                    \
+        const uint8_t *oid_ph, size_t oid_ph_len,                        \
+        const uint8_t *ctx, size_t ctxlen,                               \
+        const uint8_t *sig, size_t siglen,                               \
+        const uint8_t *pk)                                               \
+{                                                                        \
+    return (pqc_status_t)pqc_slhdsa_verify_prehash(oid_ph, oid_ph_len,   \
+                                                    ctx, ctxlen, sig,    \
+                                                    siglen, pk,          \
+                                                    params_ptr);         \
 }
 
 DEFINE_SLHDSA_VTABLE_OPS(sha2_128s,  &SLHDSA_SHA2_128S)
@@ -448,6 +516,8 @@ static const pqc_sig_vtable_t slhdsa_##suffix##_vtable = {           \
     .sign_stateful = NULL,                                           \
     .sign_ctx      = slhdsa_##suffix##_sign_ctx,                     \
     .verify_ctx    = slhdsa_##suffix##_verify_ctx,                   \
+    .sign_prehash   = slhdsa_##suffix##_sign_prehash,                \
+    .verify_prehash = slhdsa_##suffix##_verify_prehash,              \
 }
 
 /* SHA2 variants */

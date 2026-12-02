@@ -265,6 +265,22 @@ int pqc_slhdsa_verify_ctx(const uint8_t *msg, size_t msglen,
                            const uint8_t *pk,
                            const slhdsa_params_t *p);
 
+/*
+ * HashSLH-DSA (FIPS 205 Algorithms 23 and 25). oid_ph is DER(OID of PH)
+ * || PH(M); the scheme signs M' = 0x01 || |ctx| || ctx || oid_ph.
+ */
+int pqc_slhdsa_sign_prehash(uint8_t *sig, size_t *siglen,
+                             const uint8_t *oid_ph, size_t oid_ph_len,
+                             const uint8_t *ctx, size_t ctxlen,
+                             const uint8_t *sk,
+                             const slhdsa_params_t *p);
+
+int pqc_slhdsa_verify_prehash(const uint8_t *oid_ph, size_t oid_ph_len,
+                               const uint8_t *ctx, size_t ctxlen,
+                               const uint8_t *sig, size_t siglen,
+                               const uint8_t *pk,
+                               const slhdsa_params_t *p);
+
 #ifdef __cplusplus
 }
 #endif

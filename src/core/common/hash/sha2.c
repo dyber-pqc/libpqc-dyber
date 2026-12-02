@@ -393,6 +393,81 @@ void pqc_sha512(uint8_t out[PQC_SHA512_BYTES],
 }
 
 /* ================================================================= */
+/*  SHA-224, SHA-384, SHA-512/224, SHA-512/256 (FIPS 180-4)            */
+/* ================================================================= */
+
+void pqc_sha224(uint8_t out[PQC_SHA224_BYTES],
+                const uint8_t *in, size_t inlen)
+{
+    /* FIPS 180-4 section 5.3.2. */
+    static const uint32_t iv[8] = {
+        0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939,
+        0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4
+    };
+    pqc_sha256_ctx ctx;
+    uint8_t full[PQC_SHA256_BYTES];
+
+    pqc_sha256_init(&ctx);
+    memcpy(ctx.state, iv, sizeof iv);
+    pqc_sha256_update(&ctx, in, inlen);
+    pqc_sha256_final(&ctx, full);
+    memcpy(out, full, PQC_SHA224_BYTES);
+}
+
+static void sha512_with_iv(uint8_t *out, size_t outlen,
+                           const uint64_t iv[8],
+                           const uint8_t *in, size_t inlen)
+{
+    pqc_sha512_ctx ctx;
+    uint8_t full[PQC_SHA512_BYTES];
+
+    pqc_sha512_init(&ctx);
+    memcpy(ctx.state, iv, 8 * sizeof(uint64_t));
+    pqc_sha512_update(&ctx, in, inlen);
+    pqc_sha512_final(&ctx, full);
+    memcpy(out, full, outlen);
+}
+
+void pqc_sha384(uint8_t out[PQC_SHA384_BYTES],
+                const uint8_t *in, size_t inlen)
+{
+    /* FIPS 180-4 section 5.3.4. */
+    static const uint64_t iv[8] = {
+        UINT64_C(0xcbbb9d5dc1059ed8), UINT64_C(0x629a292a367cd507),
+        UINT64_C(0x9159015a3070dd17), UINT64_C(0x152fecd8f70e5939),
+        UINT64_C(0x67332667ffc00b31), UINT64_C(0x8eb44a8768581511),
+        UINT64_C(0xdb0c2e0d64f98fa7), UINT64_C(0x47b5481dbefa4fa4)
+    };
+    sha512_with_iv(out, PQC_SHA384_BYTES, iv, in, inlen);
+}
+
+void pqc_sha512_224(uint8_t out[PQC_SHA512_224_BYTES],
+                    const uint8_t *in, size_t inlen)
+{
+    /* FIPS 180-4 section 5.3.6.1. */
+    static const uint64_t iv[8] = {
+        UINT64_C(0x8C3D37C819544DA2), UINT64_C(0x73E1996689DCD4D6),
+        UINT64_C(0x1DFAB7AE32FF9C82), UINT64_C(0x679DD514582F9FCF),
+        UINT64_C(0x0F6D2B697BD44DA8), UINT64_C(0x77E36F7304C48942),
+        UINT64_C(0x3F9D85A86A1D36C8), UINT64_C(0x1112E6AD91D692A1)
+    };
+    sha512_with_iv(out, PQC_SHA512_224_BYTES, iv, in, inlen);
+}
+
+void pqc_sha512_256(uint8_t out[PQC_SHA512_256_BYTES],
+                    const uint8_t *in, size_t inlen)
+{
+    /* FIPS 180-4 section 5.3.6.2. */
+    static const uint64_t iv[8] = {
+        UINT64_C(0x22312194FC2BF72C), UINT64_C(0x9F555FA3C84C64C2),
+        UINT64_C(0x2393B86B6F53B151), UINT64_C(0x963877195940EABD),
+        UINT64_C(0x96283EE2A88EFFE3), UINT64_C(0xBE5E1E2553863992),
+        UINT64_C(0x2B0199FC2C85B8AA), UINT64_C(0x0EB72DDC81C52CA2)
+    };
+    sha512_with_iv(out, PQC_SHA512_256_BYTES, iv, in, inlen);
+}
+
+/* ================================================================= */
 /*  HMAC                                                               */
 /* ================================================================= */
 
