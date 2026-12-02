@@ -62,8 +62,11 @@ static pqc_status_t snova_level_keygen(uint8_t *pk, uint8_t *sk)
     snova_key_elems *key_elems;
 
     /* crypto_sign_keypair(): one 48-byte draw, public seed first. */
-    if (pqc_randombytes(seed_pair, sizeof seed_pair) != PQC_OK)
+    if (pqc_randombytes(seed_pair, sizeof seed_pair) != PQC_OK) {
+        /* The RNG may have written part of the seeds before failing. */
+        pqc_memzero(seed_pair, sizeof seed_pair);
         return PQC_ERROR_RNG_FAILED;
+    }
 
     key_elems = (snova_key_elems *)pqc_malloc(sizeof *key_elems);
     if (key_elems == NULL) {
@@ -178,4 +181,5 @@ const pqc_sig_vtable_t SNOVA_NS(vtable) = {
     .sign               = snova_level_sign,
     .verify             = snova_level_verify,
     .sign_stateful      = NULL,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(SNOVA_STACK_KIB),
 };

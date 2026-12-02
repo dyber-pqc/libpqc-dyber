@@ -60,7 +60,10 @@ static pqc_status_t lms_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
     rc = pqc_randombytes(I, PQC_LMS_I_LEN);
     if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
     rc = pqc_randombytes(seed, N);
-    if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
+    if (rc != PQC_OK) {
+        pqc_memzero(seed, N);       /* a failing RNG may write part of it */
+        return PQC_ERROR_RNG_FAILED;
+    }
 
     /* Build secret key */
     memcpy(sk + 0, I, PQC_LMS_I_LEN);       /* I */
@@ -137,6 +140,7 @@ static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
         pqc_sha256_update(&ctx, buf, 4);
         pqc_sha256_update(&ctx, seed, N);
         pqc_sha256_final(&ctx, leaf_seed);
+        pqc_memzero(&ctx, sizeof ctx);      /* absorbed SEED */
 
         lmots_sign(sig + pos, msg, msglen, I, q, leaf_seed);
         pos += PQC_LMOTS_SIGBYTES;

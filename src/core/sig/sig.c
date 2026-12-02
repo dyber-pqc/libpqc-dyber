@@ -15,6 +15,28 @@
 #include "pqc/pqc_config.h"
 #include "core/sig/sig_internal.h"
 #include "core/common/once.h"
+#include "core/common/mem_internal.h"
+
+/*
+ * Zeroization at the dispatch layer (docs/zeroization.md):
+ *  - after key generation and signing, zero the stack the algorithm used,
+ *    which held its secret temporaries (seeds, the expanded secret key,
+ *    masking vectors, one-time keys). Called from the public function
+ *    itself, not a helper, so that the wipe starts where the algorithm's
+ *    frames started;
+ *  - when one fails, wipe the output it may have half-written: the secret
+ *    key on keygen failure, the signature on signing failure. The secret
+ *    key of a stateful scheme is the caller's state and is never wiped.
+ */
+#define SIG_STACK_WIPE(vt)                                                  \
+    pqc_stack_wipe((vt)->stack_wipe_bytes ? (vt)->stack_wipe_bytes          \
+                                          : PQC_STACK_WIPE_DEFAULT)
+
+#define SIG_WIPE_FAILED_SIGNATURE(vt, sig, siglen)                          \
+    do {                                                                    \
+        pqc_memzero((sig), (vt)->max_signature_size);                       \
+        *(siglen) = 0;                                                      \
+    } while (0)
 
 static const pqc_sig_vtable_t *sig_vtables[PQC_SIG_MAX_ALGORITHMS];
 /* Set for algorithms known not to work; see pqc_set_experimental(). */
@@ -152,14 +174,22 @@ int pqc_sig_is_stateful(const PQC_SIG *sig) {
 }
 
 pqc_status_t pqc_sig_keygen(const PQC_SIG *sig, uint8_t *pk, uint8_t *sk) {
+    pqc_status_t rc;
     if (!sig || !pk || !sk) return PQC_ERROR_INVALID_ARGUMENT;
-    return sig->vtable->keygen(pk, sk);
+    rc = sig->vtable->keygen(pk, sk);
+    SIG_STACK_WIPE(sig->vtable);
+    if (rc != PQC_OK) {
+        pqc_memzero(sk, sig->vtable->secret_key_size);
+        pqc_memzero(pk, sig->vtable->public_key_size);
+    }
+    return rc;
 }
 
 pqc_status_t pqc_sig_sign(const PQC_SIG *sig,
                            uint8_t *signature, size_t *signature_len,
                            const uint8_t *message, size_t message_len,
                            const uint8_t *secret_key) {
+    pqc_status_t rc;
     if (!sig || !signature || !signature_len || !message || !secret_key)
         return PQC_ERROR_INVALID_ARGUMENT;
     /*
@@ -170,8 +200,12 @@ pqc_status_t pqc_sig_sign(const PQC_SIG *sig,
      */
     if (!sig->vtable->sign)
         return PQC_ERROR_NOT_SUPPORTED;
-    return sig->vtable->sign(signature, signature_len, message, message_len,
-                             secret_key);
+    rc = sig->vtable->sign(signature, signature_len, message, message_len,
+                           secret_key);
+    SIG_STACK_WIPE(sig->vtable);
+    if (rc != PQC_OK)
+        SIG_WIPE_FAILED_SIGNATURE(sig->vtable, signature, signature_len);
+    return rc;
 }
 
 pqc_status_t pqc_sig_verify(const PQC_SIG *sig,
@@ -204,10 +238,16 @@ pqc_status_t pqc_sig_sign_ctx(const PQC_SIG *sig,
         return PQC_ERROR_INVALID_ARGUMENT;
     if (context_len > PQC_SIG_MAX_CTX_BYTES || (context_len && !context))
         return PQC_ERROR_INVALID_ARGUMENT;
-    if (sig->vtable->sign_ctx)
-        return sig->vtable->sign_ctx(signature, signature_len,
-                                     message, message_len,
-                                     context, context_len, secret_key);
+    if (sig->vtable->sign_ctx) {
+        pqc_status_t rc = sig->vtable->sign_ctx(signature, signature_len,
+                                                message, message_len,
+                                                context, context_len,
+                                                secret_key);
+        SIG_STACK_WIPE(sig->vtable);
+        if (rc != PQC_OK)
+            SIG_WIPE_FAILED_SIGNATURE(sig->vtable, signature, signature_len);
+        return rc;
+    }
     /* No context input: refuse a non-empty one instead of dropping it,
      * which would let the caller believe it was bound into the signature. */
     if (context_len)
@@ -245,12 +285,17 @@ pqc_status_t pqc_sig_sign_stateful(const PQC_SIG *sig,
                                     uint8_t *signature, size_t *signature_len,
                                     const uint8_t *message, size_t message_len,
                                     uint8_t *secret_key) {
+    pqc_status_t rc;
     if (!sig || !signature || !signature_len || !message || !secret_key)
         return PQC_ERROR_INVALID_ARGUMENT;
     if (!sig->vtable->is_stateful || !sig->vtable->sign_stateful)
         return PQC_ERROR_NOT_SUPPORTED;
-    return sig->vtable->sign_stateful(signature, signature_len, message,
-                                      message_len, secret_key);
+    rc = sig->vtable->sign_stateful(signature, signature_len, message,
+                                    message_len, secret_key);
+    SIG_STACK_WIPE(sig->vtable);
+    if (rc != PQC_OK)
+        SIG_WIPE_FAILED_SIGNATURE(sig->vtable, signature, signature_len);
+    return rc;
 }
 
 int pqc_sig_algorithm_count(void) {

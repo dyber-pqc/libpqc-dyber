@@ -15,6 +15,7 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "pqc/common.h"
 #include "slhdsa.h"
 
 /* ------------------------------------------------------------------ */
@@ -99,6 +100,7 @@ static void fors_tree_node(uint8_t *out,
         slhdsa_set_tree_height(addr, 0);
         slhdsa_set_tree_index(addr, leaf_abs);
         slhdsa_thash(out, sk, 1, pub_seed, addr, p);
+        pqc_memzero(sk, sizeof sk);      /* unrevealed FORS secret */
     } else {
         /* Internal node: hash children */
         uint8_t left[SLHDSA_MAX_N];

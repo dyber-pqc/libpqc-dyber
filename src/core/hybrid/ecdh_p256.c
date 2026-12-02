@@ -31,8 +31,10 @@ int ecdh_p256_keygen(uint8_t pk[65], uint8_t sk[32])
     /* Generate random scalar in [1, n-1] */
     do {
         rc = pqc_randombytes(sk, 32);
-        if (rc != PQC_OK)
+        if (rc != PQC_OK) {
+            pqc_memzero(sk, 32);
             return (int)rc;
+        }
 
         /* Reject sk == 0 and sk >= n. Whether a candidate is rejected is
          * declassified -- a rejected candidate is discarded, and an
@@ -90,8 +92,10 @@ int ecdh_p256_shared_secret(uint8_t ss[32], const uint8_t pk[65],
      * happen; the outcome reveals nothing about sk. */
     int at_infinity = p256_point_is_zero(&S);
     PQC_CT_DECLASSIFY(&at_infinity, sizeof at_infinity);
-    if (at_infinity)
+    if (at_infinity) {
+        pqc_memzero(&S, sizeof(S));
         return -1;
+    }
 
     /* Extract x-coordinate */
     uint8_t x[32], y[32];
@@ -102,6 +106,7 @@ int ecdh_p256_shared_secret(uint8_t ss[32], const uint8_t pk[65],
 
     pqc_memzero(x, sizeof(x));
     pqc_memzero(y, sizeof(y));
+    pqc_memzero(&S, sizeof(S));     /* the shared point */
 
     return 0;
 }

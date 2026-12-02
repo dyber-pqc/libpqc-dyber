@@ -85,6 +85,7 @@ static pqc_status_t hybrid_mlkem768_x25519_encaps(uint8_t *ct, uint8_t *ss,
     int ret = x25519_keygen(eph_pk, eph_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(eph_sk, sizeof(eph_sk));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -96,6 +97,7 @@ static pqc_status_t hybrid_mlkem768_x25519_encaps(uint8_t *ct, uint8_t *ss,
     pqc_memzero(eph_sk, sizeof(eph_sk));
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(ss_x25519, sizeof(ss_x25519));
         return PQC_ERROR_INTERNAL;
     }
 
@@ -140,6 +142,7 @@ static pqc_status_t hybrid_mlkem768_x25519_decaps(uint8_t *ss, const uint8_t *ct
     int ret = x25519_shared_secret(ss_x25519, eph_pk, my_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(ss_x25519, sizeof(ss_x25519));
         return PQC_ERROR_INTERNAL;
     }
 
@@ -198,6 +201,7 @@ static pqc_status_t hybrid_mlkem1024_p256_keygen(uint8_t *pk, uint8_t *sk)
     int ret = ecdh_p256_keygen(p256_pk, p256_sk);
     if (ret != 0) {
         pqc_memzero(sk, MLKEM1024_SK_BYTES);
+        pqc_memzero(p256_sk, sizeof(p256_sk));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -228,6 +232,7 @@ static pqc_status_t hybrid_mlkem1024_p256_encaps(uint8_t *ct, uint8_t *ss,
     int ret = ecdh_p256_keygen(eph_pk, eph_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(eph_sk, sizeof(eph_sk));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -278,6 +283,7 @@ static pqc_status_t hybrid_mlkem1024_p256_decaps(uint8_t *ss, const uint8_t *ct,
     int ret = ecdh_p256_shared_secret(ss_p256, eph_pk, my_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(ss_p256, sizeof(ss_p256));
         return PQC_ERROR_INTERNAL;
     }
 

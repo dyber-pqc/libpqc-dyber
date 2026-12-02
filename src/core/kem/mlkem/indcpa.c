@@ -26,6 +26,7 @@
 #include "core/kem/mlkem/ntt.h"
 #include "core/common/hash/sha3.h"
 #include "core/common/ct_check.h"
+#include "pqc/common.h"            /* pqc_memzero */
 
 /* XOF block size for SHAKE-128 */
 #define PQC_MLKEM_XOF_BLOCKBYTES  PQC_SHAKE128_RATE
@@ -280,6 +281,7 @@ void pqc_mlkem_indcpa_keypair_derand(uint8_t *pk,
         memcpy(g_input, coins, PQC_MLKEM_SYMBYTES);
         g_input[PQC_MLKEM_SYMBYTES] = (uint8_t)k;
         pqc_sha3_512(buf, g_input, PQC_MLKEM_SYMBYTES + 1);
+        pqc_memzero(g_input, sizeof(g_input));
     }
 
     gen_a(a, publicseed, k);
@@ -303,6 +305,11 @@ void pqc_mlkem_indcpa_keypair_derand(uint8_t *pk,
 
     pack_sk(sk, &skpv, k);
     pack_pk(pk, &pkpv, publicseed, k);
+
+    /* sigma, s and e are secret; pkpv is public but cheap to clear. */
+    pqc_memzero(buf, sizeof(buf));
+    pqc_memzero(&skpv, sizeof(skpv));
+    pqc_memzero(&e, sizeof(e));
 }
 
 /*************************************************
@@ -358,6 +365,13 @@ void pqc_mlkem_indcpa_enc(uint8_t *c,
     pqc_mlkem_poly_reduce(&v);
 
     pack_ciphertext(c, &b, &v, params);
+
+    /* r (sp), e1, e2 and the encoded message are secret. */
+    pqc_memzero(&sp, sizeof(sp));
+    pqc_memzero(&ep, sizeof(ep));
+    pqc_memzero(&epp, sizeof(epp));
+    pqc_memzero(&kk, sizeof(kk));
+    pqc_memzero(&v, sizeof(v));
 }
 
 /*************************************************
@@ -391,4 +405,7 @@ void pqc_mlkem_indcpa_dec(uint8_t m[PQC_MLKEM_SYMBYTES],
     pqc_mlkem_poly_reduce(&mp);
 
     pqc_mlkem_poly_tomsg(m, &mp);
+
+    pqc_memzero(&skpv, sizeof(skpv));
+    pqc_memzero(&mp, sizeof(mp));
 }

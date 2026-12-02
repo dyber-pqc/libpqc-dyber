@@ -10,6 +10,7 @@
 
 #include "core/common/hash/sha2.h"
 #include <string.h>
+#include "pqc/common.h"            /* pqc_memzero */
 
 /* ================================================================= */
 /*  Helpers                                                            */
@@ -209,7 +210,7 @@ void pqc_sha256_final(pqc_sha256_ctx *ctx, uint8_t out[PQC_SHA256_BYTES])
     }
 
     /* Wipe context. */
-    memset(ctx, 0, sizeof(*ctx));
+    pqc_memzero(ctx, sizeof(*ctx));
 }
 
 void pqc_sha256(uint8_t out[PQC_SHA256_BYTES],
@@ -380,7 +381,7 @@ void pqc_sha512_final(pqc_sha512_ctx *ctx, uint8_t out[PQC_SHA512_BYTES])
         store64_be(out + 8 * i, ctx->state[i]);
     }
 
-    memset(ctx, 0, sizeof(*ctx));
+    pqc_memzero(ctx, sizeof(*ctx));
 }
 
 void pqc_sha512(uint8_t out[PQC_SHA512_BYTES],
@@ -422,6 +423,7 @@ void pqc_hmac_sha256(uint8_t out[PQC_SHA256_BYTES],
             ipad_block[i] = k_padded[i] ^ 0x36;
         }
         pqc_sha256_update(&inner, ipad_block, PQC_SHA256_BLOCK_BYTES);
+        pqc_memzero(ipad_block, sizeof(ipad_block));
     }
     pqc_sha256_update(&inner, data, datalen);
     pqc_sha256_final(&inner, inner_hash);
@@ -434,13 +436,16 @@ void pqc_hmac_sha256(uint8_t out[PQC_SHA256_BYTES],
             opad_block[i] = k_padded[i] ^ 0x5c;
         }
         pqc_sha256_update(&outer, opad_block, PQC_SHA256_BLOCK_BYTES);
+        pqc_memzero(opad_block, sizeof(opad_block));
     }
     pqc_sha256_update(&outer, inner_hash, PQC_SHA256_BYTES);
     pqc_sha256_final(&outer, out);
 
     /* Wipe sensitive material. */
-    memset(k_padded, 0, sizeof(k_padded));
-    memset(inner_hash, 0, sizeof(inner_hash));
+    /* memset() here is a dead store the compiler may drop; the finals
+     * have already wiped the two contexts. */
+    pqc_memzero(k_padded, sizeof(k_padded));
+    pqc_memzero(inner_hash, sizeof(inner_hash));
 }
 
 void pqc_hmac_sha512(uint8_t out[PQC_SHA512_BYTES],
@@ -468,6 +473,7 @@ void pqc_hmac_sha512(uint8_t out[PQC_SHA512_BYTES],
             ipad_block[i] = k_padded[i] ^ 0x36;
         }
         pqc_sha512_update(&inner, ipad_block, PQC_SHA512_BLOCK_BYTES);
+        pqc_memzero(ipad_block, sizeof(ipad_block));
     }
     pqc_sha512_update(&inner, data, datalen);
     pqc_sha512_final(&inner, inner_hash);
@@ -480,10 +486,13 @@ void pqc_hmac_sha512(uint8_t out[PQC_SHA512_BYTES],
             opad_block[i] = k_padded[i] ^ 0x5c;
         }
         pqc_sha512_update(&outer, opad_block, PQC_SHA512_BLOCK_BYTES);
+        pqc_memzero(opad_block, sizeof(opad_block));
     }
     pqc_sha512_update(&outer, inner_hash, PQC_SHA512_BYTES);
     pqc_sha512_final(&outer, out);
 
-    memset(k_padded, 0, sizeof(k_padded));
-    memset(inner_hash, 0, sizeof(inner_hash));
+    /* memset() here is a dead store the compiler may drop; the finals
+     * have already wiped the two contexts. */
+    pqc_memzero(k_padded, sizeof(k_padded));
+    pqc_memzero(inner_hash, sizeof(inner_hash));
 }

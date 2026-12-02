@@ -10,6 +10,7 @@
 #define MCELIECE_PARAM          348864
 #define MCELIECE_VTABLE_NAME    PQC_KEM_MCELIECE_348864
 #define MCELIECE_SECURITY_LEVEL PQC_SECURITY_LEVEL_1
+#define MCELIECE_STACK_KIB      24   /* measured stack use, KiB (docs/zeroization.md) */
 #include "mceliece_begin.inc"
 
 #include "ref/mceliece348864/util.c"

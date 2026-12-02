@@ -45,6 +45,7 @@ static void lmots_chain_hash(uint8_t *out, const uint8_t *I, uint32_t q,
     pqc_sha256_update(&ctx, buf, 1);
     pqc_sha256_update(&ctx, x, N);
     pqc_sha256_final(&ctx, out);
+    pqc_memzero(&ctx, sizeof ctx);          /* absorbed a chain value */
 }
 
 /* Iterate chain from start_val for (end - start) steps */
@@ -63,6 +64,7 @@ static void lmots_chain(uint8_t *out, const uint8_t *start_val,
     if (start >= end) {
         memcpy(out, start_val, N);
     }
+    pqc_memzero(tmp, N);                    /* intermediate chain value */
 }
 
 /* ------------------------------------------------------------------ */
@@ -88,6 +90,7 @@ static void lmots_derive_chain_key(uint8_t *out, const uint8_t *I,
     pqc_sha256_update(&ctx, buf, 1);
     pqc_sha256_update(&ctx, seed, N);
     pqc_sha256_final(&ctx, out);
+    pqc_memzero(&ctx, sizeof ctx);          /* absorbed the leaf seed */
 }
 
 /* ------------------------------------------------------------------ */
@@ -201,6 +204,7 @@ void lmots_sign(uint8_t *sig, const uint8_t *msg, size_t msglen,
         pqc_sha256_update(&ctx, buf, 1);
         pqc_sha256_update(&ctx, seed, N);
         pqc_sha256_final(&ctx, C);
+        pqc_memzero(&ctx, sizeof ctx);      /* absorbed the leaf seed */
     }
     memcpy(sig + pos, C, N);
     pos += N;

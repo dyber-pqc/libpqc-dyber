@@ -145,8 +145,10 @@ pqc_status_t pqc_mldsa_keygen(const pqc_mldsa_params_t *params,
 
     /* Get randomness for rho, rhoprime and key */
     status = pqc_randombytes(seedbuf, PQC_MLDSA_SEEDBYTES);
-    if (status != PQC_OK)
+    if (status != PQC_OK) {
+        pqc_memzero(seedbuf, sizeof(seedbuf));
         return PQC_ERROR_RNG_FAILED;
+    }
 
     seedbuf[PQC_MLDSA_SEEDBYTES + 0] = (uint8_t)params->k;
     seedbuf[PQC_MLDSA_SEEDBYTES + 1] = (uint8_t)params->l;
@@ -251,7 +253,12 @@ pqc_status_t pqc_mldsa_sign(const pqc_mldsa_params_t *params,
      * Use hedged signing: rnd is random.  On RNG failure rnd would be
      * stack residue, silently degrading the hedge -- fail instead. */
     if (pqc_randombytes(rnd, PQC_MLDSA_SEEDBYTES) != PQC_OK) {
+        /* The secret key is already unpacked: wipe it too. */
         pqc_memzero(rnd, PQC_MLDSA_SEEDBYTES);
+        pqc_memzero(seedbuf, sizeof(seedbuf));
+        pqc_memzero(&s1, sizeof(s1));
+        pqc_memzero(&s2, sizeof(s2));
+        pqc_memzero(&t0, sizeof(t0));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -261,6 +268,7 @@ pqc_status_t pqc_mldsa_sign(const pqc_mldsa_params_t *params,
     pqc_shake256_absorb(&state, mu, PQC_MLDSA_CRHBYTES);
     pqc_shake256_finalize(&state);
     pqc_shake256_squeeze(&state, rhoprime, PQC_MLDSA_CRHBYTES);
+    pqc_memzero(&state, sizeof(state));     /* absorbed K and rnd */
 
     /* Expand matrix and transform vectors */
     pqc_mldsa_polyvec_matrix_expand(mat, rho, params->k, params->l);
@@ -354,6 +362,10 @@ rej:
     pqc_memzero(&s1, sizeof(s1));
     pqc_memzero(&s2, sizeof(s2));
     pqc_memzero(&t0, sizeof(t0));
+    /* The mask y gives s1 away from the released z = y + c*s1; w0 is
+     * w - c*s2 before the hint. */
+    pqc_memzero(&y, sizeof(y));
+    pqc_memzero(&w0, sizeof(w0));
 
     return PQC_OK;
 }
@@ -567,6 +579,9 @@ static pqc_status_t mldsa87_verify(const uint8_t *msg, size_t msglen,
 /*  Registration                                                       */
 /* ================================================================= */
 
+/* Measured stack use: 121 KiB for all three sets (docs/zeroization.md). */
+#define MLDSA_STACK_WIPE PQC_STACK_WIPE_KIB(121)
+
 static const pqc_sig_vtable_t mldsa_vtables[] = {
     {
         .algorithm_name     = "ML-DSA-44",
@@ -582,6 +597,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa44_sign_ctx,
         .verify_ctx         = mldsa44_verify_ctx,
+        .stack_wipe_bytes   = MLDSA_STACK_WIPE,
     },
     {
         .algorithm_name     = "ML-DSA-65",
@@ -597,6 +613,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa65_sign_ctx,
         .verify_ctx         = mldsa65_verify_ctx,
+        .stack_wipe_bytes   = MLDSA_STACK_WIPE,
     },
     {
         .algorithm_name     = "ML-DSA-87",
@@ -612,6 +629,7 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .sign_stateful      = NULL,
         .sign_ctx           = mldsa87_sign_ctx,
         .verify_ctx         = mldsa87_verify_ctx,
+        .stack_wipe_bytes   = MLDSA_STACK_WIPE,
     },
 };
 

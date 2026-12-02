@@ -11,6 +11,7 @@
 
 #include "pqc/common.h"
 #include "pqc/sig.h"
+#include "core/common/mem_internal.h"   /* PQC_STACK_WIPE_KIB */
 
 typedef struct {
     const char *algorithm_name;
@@ -47,6 +48,14 @@ typedef struct {
                                const uint8_t *ctx, size_t ctxlen,
                                const uint8_t *sig, size_t siglen,
                                const uint8_t *pk);
+
+    /*
+     * Bytes of stack the dispatcher zeroes after keygen and signing
+     * (pqc_stack_wipe), to overwrite the secret temporaries the algorithm
+     * left in its stack frames. 0 means PQC_STACK_WIPE_DEFAULT. Set it for
+     * an algorithm whose measured stack use is larger (docs/zeroization.md).
+     */
+    size_t stack_wipe_bytes;
 } pqc_sig_vtable_t;
 
 struct pqc_sig_s {

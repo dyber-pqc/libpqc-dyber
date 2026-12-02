@@ -17,6 +17,7 @@
 #include "core/kem/mlkem/cbd.h"
 #include "core/kem/mlkem/verify.h"
 #include "core/common/hash/sha3.h"
+#include "pqc/common.h"            /* pqc_memzero */
 
 /*************************************************
 * Name:        pqc_mlkem_poly_compress
@@ -333,6 +334,10 @@ void pqc_mlkem_poly_getnoise_eta1(pqc_mlkem_poly *r,
 
     pqc_shake256(buf, buflen, extkey, PQC_MLKEM_SYMBYTES + 1);
     pqc_mlkem_cbd_eta(r, buf, eta1);
+
+    /* the noise seed and the PRF output that became the noise */
+    pqc_memzero(buf, sizeof(buf));
+    pqc_memzero(extkey, sizeof(extkey));
 }
 
 /*************************************************
@@ -358,6 +363,9 @@ void pqc_mlkem_poly_getnoise_eta2(pqc_mlkem_poly *r,
 
     pqc_shake256(buf, sizeof(buf), extkey, PQC_MLKEM_SYMBYTES + 1);
     pqc_mlkem_cbd2(r, buf);
+
+    pqc_memzero(buf, sizeof(buf));
+    pqc_memzero(extkey, sizeof(extkey));
 }
 
 /*************************************************

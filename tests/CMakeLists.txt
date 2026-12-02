@@ -381,3 +381,12 @@ if(PQC_BUILD_FUZZERS)
         set_tests_properties(${fz}_smoke PROPERTIES TIMEOUT 1800 LABELS fuzz)
     endforeach()
 endif()
+
+# No secret data left on the stack after keygen, encaps, decaps or signing,
+# for every algorithm (docs/zeroization.md). Skipped (77) under ASan, MSan
+# and MSVC /RTC, where the stack cannot be inspected this way.
+add_executable(test_zeroize unit/test_zeroize.c)
+target_link_libraries(test_zeroize PRIVATE pqc_static)
+target_include_directories(test_zeroize PRIVATE ${PQC_INCLUDE_DIRS})
+add_test(NAME test_zeroize COMMAND test_zeroize)
+set_tests_properties(test_zeroize PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)

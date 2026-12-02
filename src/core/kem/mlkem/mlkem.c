@@ -118,6 +118,7 @@ pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
     /* Generate random coins: first SYMBYTES = d, second SYMBYTES = z */
     rc = pqc_randombytes(coins, 2 * PQC_MLKEM_SYMBYTES);
     if (rc != PQC_OK) {
+        pqc_memzero(coins, sizeof(coins));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -135,6 +136,7 @@ pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
     memcpy(sk + params->sk_bytes - PQC_MLKEM_SYMBYTES,
            coins + PQC_MLKEM_SYMBYTES, PQC_MLKEM_SYMBYTES);
 
+    pqc_memzero(coins, sizeof(coins));
     return PQC_OK;
 }
 
@@ -215,6 +217,7 @@ pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
     /* Generate random m */
     rc = pqc_randombytes(coins, PQC_MLKEM_SYMBYTES);
     if (rc != PQC_OK) {
+        pqc_memzero(coins, sizeof(coins));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -231,6 +234,10 @@ pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
 
     memcpy(ss, kr, PQC_MLKEM_SYMBYTES);
 
+    /* m, (K, r) */
+    pqc_memzero(coins, sizeof(coins));
+    pqc_memzero(buf, sizeof(buf));
+    pqc_memzero(kr, sizeof(kr));
     return PQC_OK;
 }
 
@@ -298,11 +305,17 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
         pqc_shake256_absorb(&jctx, ct, params->ct_bytes);
         pqc_shake256_finalize(&jctx);
         pqc_shake256_squeeze(&jctx, ss, PQC_MLKEM_SSBYTES);
+        pqc_memzero(&jctx, sizeof(jctx));   /* absorbed z */
     }
 
     /* Step 7: Copy true key to return buffer if fail is false */
     pqc_mlkem_cmov(ss, kr, PQC_MLKEM_SYMBYTES, !fail);
 
+    /* m', (K', r') and the re-encryption, all derived from dk */
+    pqc_memzero(buf, sizeof(buf));
+    pqc_memzero(kr, sizeof(kr));
+    pqc_memzero(cmp, sizeof(cmp));
+    pqc_memzero(&fail, sizeof(fail));
     return PQC_OK;
 }
 

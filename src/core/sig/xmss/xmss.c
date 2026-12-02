@@ -200,9 +200,10 @@ static void xmss_compute_leaf(uint8_t *leaf, const uint8_t *sk_seed,
 /* Build Merkle tree and compute root + auth path for leaf at idx.      */
 /* ------------------------------------------------------------------ */
 
-static void xmss_treehash(uint8_t *root, uint8_t *auth_path,
-                            const uint8_t *sk_seed, const uint8_t *pub_seed,
-                            int h, uint32_t target_idx)
+/* Returns 0, or -1 (root zeroed) if memory allocation fails. */
+static int xmss_treehash(uint8_t *root, uint8_t *auth_path,
+                           const uint8_t *sk_seed, const uint8_t *pub_seed,
+                           int h, uint32_t target_idx)
 {
     uint32_t num_leaves = (uint32_t)1 << h;
     uint8_t *nodes = NULL;
@@ -216,7 +217,7 @@ static void xmss_treehash(uint8_t *root, uint8_t *auth_path,
     nodes = (uint8_t *)pqc_calloc((size_t)num_leaves, N);
     if (!nodes) {
         memset(root, 0, N);
-        return;
+        return -1;
     }
 
     /* Compute all leaves */
@@ -242,7 +243,7 @@ static void xmss_treehash(uint8_t *root, uint8_t *auth_path,
         if (!parents) {
             pqc_free(nodes, (size_t)level_size * N);
             memset(root, 0, N);
-            return;
+            return -1;
         }
 
         xmss_addr_set_type(addr, PQC_XMSS_ADDR_TYPE_TREE);
@@ -263,6 +264,7 @@ static void xmss_treehash(uint8_t *root, uint8_t *auth_path,
 
     memcpy(root, nodes, N);
     pqc_free(nodes, N);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -275,15 +277,19 @@ static pqc_status_t xmss_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
     uint8_t sk_seed[N], sk_prf[N], pub_seed[N], root[N];
     pqc_status_t rc;
 
-    rc = pqc_randombytes(sk_seed, N);
-    if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
-    rc = pqc_randombytes(sk_prf, N);
-    if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
-    rc = pqc_randombytes(pub_seed, N);
-    if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
+    if (pqc_randombytes(sk_seed, N) != PQC_OK ||
+        pqc_randombytes(sk_prf, N) != PQC_OK ||
+        pqc_randombytes(pub_seed, N) != PQC_OK) {
+        rc = PQC_ERROR_RNG_FAILED;
+        goto out;
+    }
 
-    /* Compute tree root */
-    xmss_treehash(root, NULL, sk_seed, pub_seed, h, 0);
+    /* Compute tree root. On allocation failure the root would be zero,
+     * a public key that commits to nothing: refuse instead. */
+    if (xmss_treehash(root, NULL, sk_seed, pub_seed, h, 0) != 0) {
+        rc = PQC_ERROR_ALLOC;
+        goto out;
+    }
 
     /* Build secret key */
     xmss_store_u32(sk + 0, 0);           /* idx = 0 */
@@ -300,10 +306,12 @@ static pqc_status_t xmss_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
     xmss_store_u32(pk + 0, oid);
     memcpy(pk + 4, root, N);
     memcpy(pk + 4 + N, pub_seed, N);
+    rc = PQC_OK;
 
+out:
     pqc_memzero(sk_seed, N);
     pqc_memzero(sk_prf, N);
-    return PQC_OK;
+    return rc;
 }
 
 /* ------------------------------------------------------------------ */
@@ -367,19 +375,25 @@ static pqc_status_t xmss_sign_stateful_impl(uint8_t *sig, size_t *siglen,
     memcpy(sig + pos, R, N);
     pos += N;
 
+    /* Authentication path (h * n bytes), computed before the one-time
+     * signature: building the tree is the only step that can fail
+     * (allocation), and failing after the WOTS+ signature was written
+     * would leave a one-time signature for an index whose state was not
+     * advanced. */
+    {
+        uint8_t root_check[N];
+        if (xmss_treehash(root_check, sig + pos + (size_t)LEN * N,
+                          sk_seed, pub_seed, h, idx) != 0)
+            return PQC_ERROR_ALLOC;
+    }
+
     /* WOTS+ signature (len * n bytes) */
     xmss_addr_zero(addr);
     xmss_addr_set_type(addr, PQC_XMSS_ADDR_TYPE_OTS);
     xmss_addr_set_ots(addr, idx);
     xmss_wots_sign(sig + pos, msg_hash, sk_seed, pub_seed, addr);
     pos += (size_t)LEN * N;
-
-    /* Authentication path (h * n bytes) */
-    {
-        uint8_t root_check[N];
-        xmss_treehash(root_check, sig + pos, sk_seed, pub_seed, h, idx);
-        pos += (size_t)h * N;
-    }
+    pos += (size_t)h * N;   /* the authentication path, written above */
 
     *siglen = pos;
 

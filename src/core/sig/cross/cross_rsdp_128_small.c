@@ -12,4 +12,5 @@
 #define CROSS_PARAMSET       rsdp_128_small
 #define CROSS_VTABLE_NAME    PQC_SIG_CROSS_RSDP_128_SMALL
 #define CROSS_SECURITY_LEVEL PQC_SECURITY_LEVEL_1
+#define CROSS_STACK_KIB      12   /* measured stack use, KiB (docs/zeroization.md) */
 #include "cross_level.inc"

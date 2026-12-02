@@ -288,6 +288,7 @@ static void bf_masked_iter(bgf_t *st, uint64_t (*mask)[BIKE_MAX_R_WORDS],
     for (b = 0; b < 2; b++)
         for (i = 0; i < st->r_words; i++)
             st->e[b][i] ^= f[b][i] & mask[b][i];
+    pqc_memzero(f, sizeof f);         /* flip candidates: error bits */
 }
 
 /* ------------------------------------------------------------------ */

@@ -12,4 +12,5 @@
 #define SNOVA_VTABLE_NAME    PQC_SIG_SNOVA_24_5_4
 #define SNOVA_SECURITY_LEVEL PQC_SECURITY_LEVEL_1
 #define SNOVA_STANDARD       "SNOVA Round 2 (NIST additional signatures), SNOVA_24_5_4 SSK"
+#define SNOVA_STACK_KIB 85   /* measured stack use, KiB (docs/zeroization.md) */
 #include "snova_level.inc"

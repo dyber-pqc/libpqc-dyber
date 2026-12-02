@@ -58,6 +58,8 @@ void xmss_core_hash(uint8_t *out, uint32_t padding,
     pqc_sha256_update(&ctx, key, keylen);
     pqc_sha256_update(&ctx, m, mlen);
     pqc_sha256_final(&ctx, out);
+    /* key may be SK_SEED or SK_PRF, and m a (masked) WOTS+ chain value. */
+    pqc_memzero(&ctx, sizeof ctx);
 }
 
 /* ------------------------------------------------------------------ */
@@ -122,6 +124,8 @@ static void xmss_hash_f(uint8_t *out, const uint8_t *in,
             tmp[i] = in[i] ^ bitmask[i];
         }
         xmss_core_hash(out, PQC_XMSS_HASH_PADDING_F, key, N, tmp, N);
+        /* in ^ bitmask, with bitmask public: an intermediate chain value */
+        pqc_memzero(tmp, sizeof tmp);
     }
 }
 

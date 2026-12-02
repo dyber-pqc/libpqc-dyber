@@ -60,6 +60,7 @@ static void hss_leaf_seed(uint8_t *out, const uint8_t *I,
     pqc_sha256_update(&ctx, buf, 4);
     pqc_sha256_update(&ctx, seed, N);
     pqc_sha256_final(&ctx, out);
+    pqc_memzero(&ctx, sizeof ctx);          /* absorbed SEED */
 }
 
 /* ------------------------------------------------------------------ */

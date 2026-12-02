@@ -107,6 +107,16 @@ static void x25519_scalar_mult(uint8_t q[32], const uint8_t n[32],
     fe25519_inv(z2, z2);
     fe25519_mul(x2, x2, z2);
     fe25519_tobytes(q, x2);
+
+    /* The clamped scalar and the ladder state (which encodes it). */
+    pqc_memzero(e, sizeof(e));
+    pqc_memzero(x2, sizeof(x2));
+    pqc_memzero(z2, sizeof(z2));
+    pqc_memzero(x3, sizeof(x3));
+    pqc_memzero(z3, sizeof(z3));
+    pqc_memzero(tmp0, sizeof(tmp0));
+    pqc_memzero(tmp1, sizeof(tmp1));
+    pqc_memzero(&swap, sizeof(swap));
 }
 
 /* ------------------------------------------------------------------ */
@@ -121,8 +131,10 @@ static const uint8_t x25519_basepoint[32] = { 9 };
 int x25519_keygen(uint8_t pk[32], uint8_t sk[32])
 {
     pqc_status_t rc = pqc_randombytes(sk, X25519_BYTES);
-    if (rc != PQC_OK)
+    if (rc != PQC_OK) {
+        pqc_memzero(sk, X25519_BYTES);
         return (int)rc;
+    }
 
     x25519_scalar_mult(pk, sk, x25519_basepoint);
     return 0;
