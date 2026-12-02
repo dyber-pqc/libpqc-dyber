@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Streamlined NTRU Prime did not work and was not NTRU Prime.** The code
+  in `src/core/kem/ntruprime` failed every round trip, used its own
+  encodings (two bytes per coefficient instead of the specification's
+  packed base-q encoding), and was hidden as experimental since 0.3.1. It
+  is replaced by the NTRU Prime team's reference implementation from the
+  NIST round-3 submission (`ntruprime-20201007`, public domain), vendored
+  in `src/core/kem/ntruprime/ref` with the changes listed in
+  `src/core/kem/ntruprime/README.md`: the variable-length arrays in the
+  encoder, decoder and hash input are fixed-size (MSVC has none), and
+  SHA-512 and the RNG come from the library. All five parameter sets
+  reproduce their 100 official known-answer vectors (see Added), and the
+  family is no longer experimental: `pqc_kem_new("sntrup761")` works
+  without `pqc_set_experimental(1)`. It is not yet in the ctgrind gate.
+
+### Changed
+
+- **sntrup761, sntrup857, sntrup953, sntrup1013 and sntrup1277 keys,
+  ciphertexts and shared secrets all change**, to the round-3 encodings.
+  Public keys are 1,158 / 1,322 / 1,505 / 1,623 / 2,067 bytes (were twice
+  p), secret keys 1,763 / 1,999 / 2,254 / 2,417 / 3,059 bytes, ciphertexts
+  1,039 / 1,184 / 1,349 / 1,455 / 1,847 bytes; the shared secret stays 32
+  bytes. Anything produced before does not work and must be regenerated.
+  The algorithm names are unchanged.
+- The security levels reported for NTRU Prime are now the categories the
+  round-3 submission claims: 2, 3, 4, 4 and 5 for sntrup761, 857, 953,
+  1013 and 1277 (were 1, 3, 3, 5 and 5). The OpenSSL provider reports
+  192 bits for sntrup1013 (was 256).
+
+### Added
+
+- **Known-answer tests for Streamlined NTRU Prime.**
+  `tests/kat/test_kat_ntruprime` regenerates the official
+  `KAT/kem/sntrup{761,857,953,1013,1277}/kat_kem.rsp` files (100 vectors
+  each, NIST's AES-256 CTR DRBG) and compares their SHA-256 with the
+  published files', decapsulates every vector, and checks that a
+  ciphertext modified in the rounded polynomial or the confirmation hash
+  decapsulates to the rejection secret computed independently from the
+  specification.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

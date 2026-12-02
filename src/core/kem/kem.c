@@ -65,7 +65,7 @@ int pqc_kem_register_all(void) {
     REGISTER_EXPERIMENTAL(pqc_kem_ntru_register());
 #endif
 #ifdef PQC_ENABLE_KEM_NTRUPRIME
-    REGISTER_EXPERIMENTAL(pqc_kem_ntruprime_register());
+    pqc_kem_ntruprime_register();
 #endif
 #if defined(PQC_ENABLE_HYBRID_KEM) || defined(PQC_ENABLE_HYBRID)
     pqc_hybrid_kem_register();

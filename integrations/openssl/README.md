@@ -16,7 +16,7 @@ in any application that uses OpenSSL, including TLS 1.3 hybrid key exchange.
 | Classic McEliece (5 variants) | 1-5 | NIST Round 4 |
 | FrodoKEM (6 variants) | 1 / 3 / 5 | Conservative |
 | NTRU (4 variants) | 1 / 3 / 5 | Legacy |
-| NTRUPrime (5 variants) | 1-5 | Legacy |
+| sntrup761 / 857 / 953 / 1013 / 1277 | 2 / 3 / 4 / 4 / 5 | NTRU Prime (NIST Round 3) |
 | ML-KEM-768+X25519 | 3 | Hybrid |
 | ML-KEM-1024+P256 | 5 | Hybrid |
 
