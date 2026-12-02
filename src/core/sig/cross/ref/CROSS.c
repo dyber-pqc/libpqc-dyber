@@ -5,7 +5,9 @@
  * Changes for libpqc-dyber: SHAKE and the RNG come from the library
  * (sha3.h, randombytes.h); CROSS.c keeps the per-round arrays on the
  * heap, reports RNG and allocation failures, and does not assert on
- * signature contents; fixed-size arrays replace the VLAs. The
+ * signature contents; fixed-size arrays replace the VLAs;
+ * PQC_CT_DECLASSIFY marks public values for ctgrind, and
+ * RESTR_TO_VAL keeps its shift count behind a value barrier. The
  * algorithm and its output are unchanged. See ../README.md.
  */
 /**
@@ -133,6 +135,8 @@ void expand_sk(FZ_ELEM e_bar[N],
   csprng_randombytes((uint8_t *)seed_e_seed_pk,
                      2*KEYPAIR_SEED_LENGTH_BYTES,
                      &csprng_state);
+  /* libpqc-dyber (ctgrind): seed_pk is part of the public key. */
+  PQC_CT_DECLASSIFY(seed_e_seed_pk[1], KEYPAIR_SEED_LENGTH_BYTES);
 
   expand_pk(V_tr,seed_e_seed_pk[1]);
 
@@ -161,6 +165,8 @@ void expand_sk(FZ_ELEM e_bar[N],
   csprng_randombytes((uint8_t *)seed_e_seed_pk,
                      2*KEYPAIR_SEED_LENGTH_BYTES,
                      &csprng_state);
+  /* libpqc-dyber (ctgrind): seed_pk is part of the public key. */
+  PQC_CT_DECLASSIFY(seed_e_seed_pk[1], KEYPAIR_SEED_LENGTH_BYTES);
 
   expand_pk(V_tr,W_mat,seed_e_seed_pk[1]);
 
@@ -192,6 +198,8 @@ int CROSS_keygen(sk_t *SK,
   csprng_randombytes((uint8_t *)seed_e_seed_pk,
                      2*KEYPAIR_SEED_LENGTH_BYTES,
                      &csprng_state);
+  /* libpqc-dyber (ctgrind): seed_pk is part of the public key. */
+  PQC_CT_DECLASSIFY(seed_e_seed_pk[1], KEYPAIR_SEED_LENGTH_BYTES);
   memcpy(PK->seed_pk,seed_e_seed_pk[1],KEYPAIR_SEED_LENGTH_BYTES);
 
   /* expansion of matrix/matrices */
@@ -255,6 +263,8 @@ int CROSS_sign(const sk_t *SK,
         pqc_free(ws, sizeof *ws);
         return -2;
     }
+    /* libpqc-dyber (ctgrind): the salt is part of the signature. */
+    PQC_CT_DECLASSIFY(sig->salt, SALT_LENGTH_BYTES);
 
 #if defined(NO_TREES)
     unsigned char *round_seeds = ws->round_seeds;
@@ -363,6 +373,8 @@ int CROSS_sign(const sk_t *SK,
 #endif
     hash(digest_cmt0_cmt1 + HASH_DIGEST_LENGTH, cmt_1, sizeof(ws->cmt_1), HASH_DOMAIN_SEP_CONST);
     hash(sig->digest_cmt, digest_cmt0_cmt1, sizeof(digest_cmt0_cmt1), HASH_DOMAIN_SEP_CONST);
+    /* libpqc-dyber (ctgrind): digest_cmt is part of the signature. */
+    PQC_CT_DECLASSIFY(sig->digest_cmt, HASH_DIGEST_LENGTH);
 
     /* first challenge extraction */
     uint8_t digest_msg_cmt_salt[2*HASH_DIGEST_LENGTH+SALT_LENGTH_BYTES];
@@ -401,6 +413,8 @@ int CROSS_sign(const sk_t *SK,
     memcpy(y_digest_chall_1+T*DENSELY_PACKED_FP_VEC_SIZE,digest_chall_1,HASH_DIGEST_LENGTH);
 
     hash(sig->digest_chall_2, y_digest_chall_1, sizeof(ws->y_digest_chall_1), HASH_DOMAIN_SEP_CONST);
+    /* libpqc-dyber (ctgrind): digest_chall_2 is part of the signature. */
+    PQC_CT_DECLASSIFY(sig->digest_chall_2, HASH_DIGEST_LENGTH);
 
     uint8_t chall_2[T]={0};
     expand_digest_to_fixed_weight(chall_2,sig->digest_chall_2);

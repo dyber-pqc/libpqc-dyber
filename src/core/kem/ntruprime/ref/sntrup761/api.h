@@ -6,7 +6,9 @@
  * Chitchanok Chuengsatiansup, Tanja Lange and Christine van Vredendaal;
  * public domain. Changes for libpqc-dyber: the variable-length arrays
  * in Encode(), Decode() and Hash_prefix() have fixed sizes (MSVC has
- * no VLAs), HashConfirm() marks its unused pk parameter, and SHA-512
+ * no VLAs), HashConfirm() marks its unused pk parameter, KeyGen()
+ * marks whether g was invertible public for ctgrind, Decrypt() and
+ * Decap() pass their masks through a value barrier, and SHA-512
  * and the RNG come from the library (crypto_hash_sha512.h,
  * randombytes.h). See ../README.md.
  */

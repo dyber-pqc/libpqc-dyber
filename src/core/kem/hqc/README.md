@@ -28,10 +28,20 @@ with these changes, each marked in the file header:
   so the loop's iteration count reveals how many candidates were rejected
   (out of range, or a repeat of a position already chosen); the rejected
   values are discarded and the accepted positions never reach a branch or
-  an address. ctgrind flagged exactly this and nothing else; with the bit
-  declassified it checks the rest of the code. The algorithm cannot change
-  without changing the output, since the KATs fix how much of the XOF
-  stream it consumes.
+  an address. ctgrind flagged exactly this and nothing else in a gcc -O2
+  build; with the bit declassified it checks the rest of the code. The
+  algorithm cannot change without changing the output, since the KATs fix
+  how much of the XOF stream it consumes.
+- Two value barriers (`pqc_ct_barrier_u32()`, `core/common/ct_barrier.h`)
+  for clang -O2, under which ctgrind found two more sites. In
+  `hqc-kem.c`, clang turned the final select between K_theta' and K_bar
+  into a branch on whether the ciphertext was valid: a real leak in a
+  clang build, in decapsulation. The mask now goes through a barrier. In
+  `vect_write_support_to_vector()` (`vector.c`), clang vectorised the loop
+  that turns secret positions into bit masks and shifted with vector
+  shifts; those take constant time on x86, but memcheck cannot check a
+  vector shift's count and reports it. A barrier on each position keeps
+  the loop scalar so that ctgrind checks it. Neither changes the output.
 - `fips202.h` and `randombytes.h` are replaced by adapters onto the
   library's Keccak and `pqc_randombytes()`.
 - `parameters.h`, `reed_solomon.h` and `hqc-kem.h` in `ref/` are stubs that
@@ -54,7 +64,8 @@ upstream code, it assumes a little-endian target.
   the salt against K_bar computed independently from the specification.
 - `tests/ct/test_ct` runs key generation, encapsulation and decapsulation
   under Valgrind with every random byte marked secret (ctgrind); HQC is
-  in the CI gate, `tests/ct/ct_gate.txt`.
+  in the CI gate, `tests/ct/ct_gate.txt`, built with gcc -O2 and with
+  clang -O2.
 
 ## Updating
 

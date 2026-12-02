@@ -5,8 +5,11 @@
  * licensed under Apache-2.0. Changes for libpqc-dyber: SHAKE256 and
  * the RNG come from the library (utils_hash.h, utils_randombytes.h),
  * randombytes() reports failure and key generation and signing
- * return it, and the AES-128 functions are prefixed per parameter
- * set (namespace.h). See ../README.md.
+ * return it, the AES-128 functions are prefixed per parameter set
+ * (namespace.h), and the reference's Valgrind markers for the
+ * vinegar retry and pk_seed are PQC_CT_DECLASSIFY (ctgrind), and
+ * gf16.h passes the bits it multiplies by through a value barrier
+ * so that clang keeps them branch-free. See ../README.md.
  */
 // SPDX-License-Identifier: CC0 OR Apache-2.0
 /// @file ov_keypair.c
@@ -28,6 +31,7 @@
 #include "utils_prng.h"
 #include "utils_hash.h"
 #include "utils_malloc.h"
+#include "core/common/ct_check.h"  // libpqc-dyber
 
 #if !defined(PQM4)
 #define _MALLOC_
@@ -52,10 +56,8 @@ int generate_keypair( pk_t *rpk, sk_t *sk, const unsigned char *sk_seed ) {
     hash_final_digest( buf, sizeof(buf), &hctx );
     memcpy(sk->O, O, sizeof(sk->O));
 
-    #if defined(_VALGRIND_)
-    // mark pk_seed as public
-    VALGRIND_MAKE_MEM_DEFINED(pk_seed, LEN_PKSEED );
-    #endif
+    // mark pk_seed as public (libpqc-dyber: was _VALGRIND_ only)
+    PQC_CT_DECLASSIFY(pk_seed, LEN_PKSEED );
 
     // prng for pk
     prng_publicinputs_t prng1;
@@ -132,10 +134,8 @@ int expand_sk( sk_t *sk, const unsigned char *sk_seed ) {
     hash_final_digest( buf, sizeof(buf), &hctx );
     memcpy(sk->O, O, sizeof(sk->O));
 
-    #if defined(_VALGRIND_)
-    // mark pk_seed as public
-    VALGRIND_MAKE_MEM_DEFINED(pk_seed, LEN_PKSEED );
-    #endif
+    // mark pk_seed as public (libpqc-dyber: was _VALGRIND_ only)
+    PQC_CT_DECLASSIFY(pk_seed, LEN_PKSEED );
 
     // prng for pk
     prng_publicinputs_t prng1;
@@ -177,10 +177,8 @@ int generate_keypair_pkc( cpk_t *pk, sk_t *sk, const unsigned char *sk_seed ) {
     hash_final_digest( buf, sizeof(buf), &hctx );
     memcpy(sk->O, O, sizeof(sk->O));
 
-    #if defined(_VALGRIND_)
-    // mark pk_seed as public
-    VALGRIND_MAKE_MEM_DEFINED(pk_seed, LEN_PKSEED );
-    #endif
+    // mark pk_seed as public (libpqc-dyber: was _VALGRIND_ only)
+    PQC_CT_DECLASSIFY(pk_seed, LEN_PKSEED );
 
     memcpy( pk->pk_seed, pk_seed, LEN_PKSEED );
 

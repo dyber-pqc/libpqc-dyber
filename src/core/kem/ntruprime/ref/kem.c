@@ -6,7 +6,9 @@
  * Chitchanok Chuengsatiansup, Tanja Lange and Christine van Vredendaal;
  * public domain. Changes for libpqc-dyber: the variable-length arrays
  * in Encode(), Decode() and Hash_prefix() have fixed sizes (MSVC has
- * no VLAs), HashConfirm() marks its unused pk parameter, and SHA-512
+ * no VLAs), HashConfirm() marks its unused pk parameter, KeyGen()
+ * marks whether g was invertible public for ctgrind, Decrypt() and
+ * Decap() pass their masks through a value barrier, and SHA-512
  * and the RNG come from the library (crypto_hash_sha512.h,
  * randombytes.h). See ../README.md.
  */
@@ -15,6 +17,8 @@
 #endif
 
 #include <stdlib.h> /* for abort() in case of OpenSSL failures */
+#include "core/common/ct_barrier.h" /* libpqc-dyber */
+#include "core/common/ct_check.h" /* libpqc-dyber */
 #include "params.h"
 
 #include "randombytes.h"
@@ -385,8 +389,16 @@ static void KeyGen(Fq *h,small *f,small *ginv)
   Fq finv[p];
   
   for (;;) {
+    int invertible; /* libpqc-dyber: see below */
     Small_random(g);
-    if (R3_recip(ginv,g) == 0) break;
+    /* libpqc-dyber (ctgrind): KeyGen draws g until it is
+     * invertible mod 3, and a rejected g is discarded. Whether
+     * an attempt succeeds says nothing about the g that is
+     * kept, only how many were drawn before it, so the
+     * outcome is marked public. */
+    invertible = R3_recip(ginv,g) == 0;
+    PQC_CT_DECLASSIFY(&invertible, sizeof invertible);
+    if (invertible) break;
   }
   Short_random(f);
   Rq_recip3(finv,f); /* always works */
@@ -418,6 +430,7 @@ static void Decrypt(small *r,const Fq *c,const small *f,const small *ginv)
   R3_mult(ev,e,ginv);
 
   mask = Weightw_mask(ev); /* 0 if weight w, else -1 */
+  mask = (int)pqc_ct_barrier_u32((uint32_t)mask); /* libpqc-dyber: ct_barrier.h */
   for (i = 0;i < w;++i) r[i] = ((ev[i]^1)&~mask)^1;
   for (i = w;i < p;++i) r[i] = ev[i]&~mask;
 }
@@ -899,6 +912,7 @@ static void Decap(unsigned char *k,const unsigned char *c,const unsigned char *s
   ZDecrypt(r,c,sk);
   Hide(cnew,r_enc,r,pk,cache);
   mask = Ciphertexts_diff_mask(c,cnew);
+  mask = (int)pqc_ct_barrier_u32((uint32_t)mask); /* libpqc-dyber: ct_barrier.h */
   for (i = 0;i < Inputs_bytes;++i) r_enc[i] ^= mask&(r_enc[i]^rho[i]);
   HashSession(k,1+mask,r_enc,c);
 }

@@ -5,8 +5,11 @@
  * licensed under Apache-2.0. Changes for libpqc-dyber: SHAKE256 and
  * the RNG come from the library (utils_hash.h, utils_randombytes.h),
  * randombytes() reports failure and key generation and signing
- * return it, and the AES-128 functions are prefixed per parameter
- * set (namespace.h). See ../README.md.
+ * return it, the AES-128 functions are prefixed per parameter set
+ * (namespace.h), and the reference's Valgrind markers for the
+ * vinegar retry and pk_seed are PQC_CT_DECLASSIFY (ctgrind), and
+ * gf16.h passes the bits it multiplies by through a value barrier
+ * so that clang keeps them branch-free. See ../README.md.
  */
 // SPDX-License-Identifier: CC0 OR Apache-2.0
 /// @file ov.c
@@ -29,6 +32,7 @@
 #include "utils_prng.h"
 #include "utils_hash.h"
 #include "utils_malloc.h"
+#include "core/common/ct_check.h"  // libpqc-dyber
 
 
 #define MAX_ATTEMPT_VINEGAR  256
@@ -92,9 +96,7 @@ int ov_sign( uint8_t *signature, const sk_t *sk, const uint8_t *message, size_t 
 // solve linear system:
         #if _GFSIZE == 256
         unsigned l1_succ = gf256mat_gaussian_elim(mat_l1, r_l1_F1, _O);
-        #if defined(_VALGRIND_)
-        VALGRIND_MAKE_MEM_DEFINED(&l1_succ, sizeof(unsigned) );  // this is reject sampling
-        #endif
+        PQC_CT_DECLASSIFY(&l1_succ, sizeof(unsigned) );  // this is reject sampling (libpqc-dyber: was _VALGRIND_ only)
         if ( !l1_succ ) {
             continue;
         }
@@ -102,9 +104,7 @@ int ov_sign( uint8_t *signature, const sk_t *sk, const uint8_t *message, size_t 
         memcpy( x_o1, r_l1_F1, _O_BYTE );
         #elif _GFSIZE == 16
         unsigned l1_succ = gf16mat_gaussian_elim(mat_l1, r_l1_F1, _O);
-        #if defined(_VALGRIND_)
-        VALGRIND_MAKE_MEM_DEFINED(&l1_succ, sizeof(unsigned) );  // this is reject sampling
-        #endif
+        PQC_CT_DECLASSIFY(&l1_succ, sizeof(unsigned) );  // this is reject sampling (libpqc-dyber: was _VALGRIND_ only)
         if ( !l1_succ ) {
             continue;
         }

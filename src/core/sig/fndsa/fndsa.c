@@ -37,6 +37,7 @@
 #include "pqc/rand.h"
 #include "core/sig/sig_internal.h"
 #include "core/common/mem_internal.h"
+#include "core/common/ct_check.h"
 
 #include "ref/inner.h"
 
@@ -106,6 +107,8 @@ static pqc_status_t fndsa_keygen(unsigned logn, uint8_t *pk, uint8_t *sk)
     if (rc != PQC_OK)
         goto out;
     Zf(keygen)(&w->sc, w->f, w->g, w->F, NULL, w->h, logn, w->tmp.b);
+    /* ctgrind: h is the public key; modq_encode() branches on it. */
+    PQC_CT_DECLASSIFY(w->h, sizeof(uint16_t) << logn);
 
     /* Secret key: 0x50 + logn | f | g | F. */
     rc = PQC_ERROR_INTERNAL;
@@ -187,6 +190,12 @@ static pqc_status_t fndsa_sign(unsigned logn, uint8_t *sig, size_t *siglen,
         rc = PQC_ERROR_RNG_FAILED;
         goto out;
     }
+    /*
+     * ctgrind: the nonce is part of the signature, so hm, which
+     * hash_to_point_vartime() samples by rejection, is public too (the
+     * specification's HashToPoint is not constant-time either).
+     */
+    PQC_CT_DECLASSIFY(sig + 1, FNDSA_NONCELEN);
 
     /* hm = HashToPoint(nonce || message). */
     inner_shake256_init(&w->sc);
@@ -201,6 +210,8 @@ static pqc_status_t fndsa_sign(unsigned logn, uint8_t *sig, size_t *siglen,
         goto out;
     Zf(sign_dyn)(w->s2, &w->sc, w->f, w->g, w->F, w->G, w->hm, logn,
                  w->tmp.b);
+    /* ctgrind: s2 is the signature; comp_encode() branches on it. */
+    PQC_CT_DECLASSIFY(w->s2, sizeof(int16_t) << logn);
 
     rc = PQC_ERROR_INTERNAL;
     v = Zf(comp_encode)(sig + 1 + FNDSA_NONCELEN,

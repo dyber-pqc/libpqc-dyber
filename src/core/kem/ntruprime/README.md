@@ -46,6 +46,9 @@ marked in the file:
   key, or Hash3(r) || ciphertext || confirmation) in `Hash_prefix()`.
 - `HashConfirm()` marks its `pk` parameter unused; only NTRU LPRime reads
   it, and `-Wextra -Werror` rejects it otherwise.
+- For the constant-time check, `KeyGen()` marks whether each g is
+  invertible public, and `Decrypt()` and `Decap()` pass their masks
+  through a value barrier (see Constant time).
 - `crypto_hash_sha512.h` and `randombytes.h` are replaced by adapters onto
   the library's SHA-512 and `pqc_randombytes()`. The reference's
   `randombytes()` returns nothing and key generation draws a varying
@@ -73,11 +76,26 @@ its vtable; `ntruprime.c` registers the five.
   vector and checks implicit rejection: a ciphertext modified in the
   rounded polynomial or in the confirmation hash must decapsulate to
   Hash0(Hash3(rho) || c), computed independently from the specification.
-- Constant time has not been checked with ctgrind yet, so the family is
-  not in `tests/ct/ct_gate.txt`. The reference avoids secret-dependent
-  branches and indices except in key generation, which retries until a
-  random g is invertible mod 3; that loop reveals how many candidates
-  were discarded and nothing about the key that is kept.
+- The five sets are in the ctgrind gate (`tests/ct/ct_gate.txt`): key
+  generation, encapsulation and decapsulation (valid and modified
+  ciphertext) are clean under Valgrind with every random byte marked
+  secret, built with gcc -O2 and with clang -O2 (see Constant time).
+
+## Constant time
+
+With gcc -O2 ctgrind reported one site, the key-generation loop that
+draws g until it is invertible mod 3 (`KeyGen()`), as the specification's
+KeyGen does. A rejected g is discarded; whether an attempt succeeds says
+nothing about the g that is kept, only how many were drawn before it. The
+outcome is marked public with `PQC_CT_DECLASSIFY`.
+
+With clang -O2 there were three more, all in decapsulation and all real:
+clang turned the 0/-1 weight mask in `Decrypt()` into a branch around the
+loops that apply it, and the ciphertext-match mask in `Decap()` into a
+load from an address chosen by the mask (`rho` or `r_enc`). Both masks now
+go through `pqc_ct_barrier_u32()` (`core/common/ct_barrier.h`), which
+hides from the compiler that they are masks. The arithmetic and the
+output are unchanged.
 
 ## Updating
 

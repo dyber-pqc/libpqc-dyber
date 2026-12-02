@@ -4,8 +4,13 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
- * select branch-free under optimisation (fpr.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h), and for the
+ * constant-time check rejection-sampling outcomes are marked public
+ * (fndsa_ct_public), the secret-key checks in codec.c and vrfy.c
+ * no longer branch per coefficient, and value barriers keep clang
+ * from branching in zint_norm_zero() and from vectorising
+ * fpr_rint(). See ../README.md.
  */
 /*
  * Encoding/decoding of keys and signatures.
@@ -228,14 +233,22 @@ Zf(trim_i8_encode)(
 	uint8_t *buf;
 	uint32_t acc, mask;
 	unsigned acc_len;
+	unsigned bad; /* libpqc-dyber: see below */
 
 	n = (size_t)1 << logn;
 	maxv = (1 << (bits - 1)) - 1;
 	minv = -maxv;
+	/*
+	 * libpqc-dyber (ctgrind): check every coefficient of the
+	 * secret polynomial without branching, and mark only the
+	 * result public; every key that keygen() produces passes.
+	 */
+	bad = 0;
 	for (u = 0; u < n; u ++) {
-		if (x[u] < minv || x[u] > maxv) {
-			return 0;
-		}
+		bad |= (unsigned)((x[u] < minv) | (x[u] > maxv));
+	}
+	if (fndsa_ct_public(bad != 0)) {
+		return 0;
 	}
 	out_len = ((n * bits) + 7) >> 3;
 	if (out == NULL) {
@@ -273,6 +286,7 @@ Zf(trim_i8_decode)(
 	size_t u;
 	uint32_t acc, mask1, mask2;
 	unsigned acc_len;
+	unsigned bad; /* libpqc-dyber: see below */
 
 	n = (size_t)1 << logn;
 	in_len = ((n * bits) + 7) >> 3;
@@ -281,6 +295,7 @@ Zf(trim_i8_decode)(
 	}
 	buf = in;
 	u = 0;
+	bad = 0;
 	acc = 0;
 	acc_len = 0;
 	mask1 = ((uint32_t)1 << bits) - 1;
@@ -294,14 +309,18 @@ Zf(trim_i8_decode)(
 			acc_len -= bits;
 			w = (acc >> acc_len) & mask1;
 			w |= -(w & mask2);
-			if (w == -mask2) {
-				/*
-				 * The -2^(bits-1) value is forbidden.
-				 */
-				return 0;
-			}
+			/*
+			 * The -2^(bits-1) value is forbidden.
+			 * libpqc-dyber (ctgrind): noted in bad instead of
+			 * returning at once, so that decoding the secret key
+			 * does not branch on it; checked after the loop.
+			 */
+			bad |= (unsigned)(w == -mask2);
 			x[u ++] = (int8_t)*(int32_t *)&w;
 		}
+	}
+	if (fndsa_ct_public(bad != 0)) {
+		return 0;
 	}
 	if ((acc & (((uint32_t)1 << acc_len) - 1)) != 0) {
 		/*

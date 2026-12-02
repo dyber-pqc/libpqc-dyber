@@ -1,8 +1,9 @@
 # Algorithms that must stay constant-time clean under tests/ct/test_ct.
 #
-# CI (the "Constant-Time Verification (ctgrind)" job in ci.yml) runs these
-# under Valgrind and fails if any of them reports a branch or memory index
-# that depends on secret data, or fails to round-trip.
+# CI (the "Constant-Time Verification (ctgrind)" job in ci.yml, gcc -O2,
+# and constant-time.yml, clang -O2 and ARM64) runs these under Valgrind and
+# fails if any of them reports a branch or memory index that depends on
+# secret data, or fails to round-trip. See tests/ct/README.md.
 #
 # An algorithm belongs here once it is (a) functionally correct and
 # (b) clean. Everything else is still run weekly by security.yml and
@@ -87,3 +88,65 @@ FrodoKEM-1344-SHAKE
 # Stateful hash-based signatures
 LMS-SHA256-H10
 XMSS-SHA2-10-256
+
+# Classic McEliece (round 4, reproduces the official KATs; the reference
+# declassifies only the outcomes of its retries and rejection sampling,
+# through crypto_declassify, see src/core/kem/mceliece/README.md)
+Classic-McEliece-348864
+Classic-McEliece-460896
+Classic-McEliece-6688128
+Classic-McEliece-6960119
+Classic-McEliece-8192128
+
+# NTRU (round 3, reproduces the official KATs)
+NTRU-HPS-2048-509
+NTRU-HPS-2048-677
+NTRU-HPS-4096-821
+NTRU-HRSS-701
+
+# Streamlined NTRU Prime (round 3, reproduces the official KATs; whether
+# each candidate g is invertible mod 3 is declassified, see
+# src/core/kem/ntruprime/README.md)
+sntrup761
+sntrup857
+sntrup953
+sntrup1013
+sntrup1277
+
+# FN-DSA (Falcon round 3, reproduces the official KATs; rejection-sampling
+# outcomes, the nonce, s2 and the public key are declassified, see
+# src/core/sig/fndsa/README.md)
+FN-DSA-512
+FN-DSA-1024
+
+# UOV (round 2, reproduces the official KATs; pk_seed and the vinegar
+# retry are declassified, as upstream's Valgrind build does, see
+# src/core/sig/uov/README.md)
+UOV-Is
+UOV-IIIs
+UOV-Vs
+
+# CROSS (v2.2, reproduces the official KATs; seed_pk, the signature's
+# salt and digests, and the outcome of rejection sampling are
+# declassified, see src/core/sig/cross/README.md)
+CROSS-RSDP-128-fast
+CROSS-RSDP-128-small
+CROSS-RSDP-192-fast
+CROSS-RSDP-192-small
+CROSS-RSDP-256-fast
+CROSS-RSDP-256-small
+
+# SPHINCS+ (names over the SLH-DSA code, src/core/sig/sphincsplus; clean
+# with gcc -O2 and clang -O2 and no annotation of its own)
+SPHINCS+-SHA2-128s
+SPHINCS+-SHA2-128f
+SPHINCS+-SHA2-192s
+SPHINCS+-SHA2-192f
+SPHINCS+-SHA2-256s
+SPHINCS+-SHA2-256f
+SPHINCS+-SHAKE-128s
+SPHINCS+-SHAKE-128f
+SPHINCS+-SHAKE-192s
+SPHINCS+-SHAKE-192f
+SPHINCS+-SHAKE-256s
+SPHINCS+-SHAKE-256f

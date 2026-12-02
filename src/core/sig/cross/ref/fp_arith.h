@@ -5,7 +5,9 @@
  * Changes for libpqc-dyber: SHAKE and the RNG come from the library
  * (sha3.h, randombytes.h); CROSS.c keeps the per-round arrays on the
  * heap, reports RNG and allocation failures, and does not assert on
- * signature contents; fixed-size arrays replace the VLAs. The
+ * signature contents; fixed-size arrays replace the VLAs;
+ * PQC_CT_DECLASSIFY marks public values for ctgrind, and
+ * RESTR_TO_VAL keeps its shift count behind a value barrier. The
  * algorithm and its output are unchanged. See ../README.md.
  */
 /**
@@ -55,7 +57,9 @@
 #define FPRED_DOUBLE(x) FPRED_SINGLE(FPRED_SINGLE(x))
 #define FPRED_OPPOSITE(x) ((x) ^ 0x7F)
 #define FP_DOUBLE_ZERO_NORM(x) (((x) + (((x) + 1) >> 7)) & 0x7F)
-#define RESTR_TO_VAL(x) ( (FP_ELEM) (RESTR_G_TABLE >> (8*(uint64_t)(x))) )
+/* libpqc-dyber: the barrier keeps loops over this scalar, see
+ * core/common/ct_barrier.h and ../README.md. */
+#define RESTR_TO_VAL(x) ( (FP_ELEM) (RESTR_G_TABLE >> (8*(uint64_t)pqc_ct_barrier_u32(x))) )
 
 #elif defined(RSDPG)
 /* Reduction modulo P=509 as shown in:

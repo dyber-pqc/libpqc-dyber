@@ -100,11 +100,12 @@ of the secret key.
   and a deterministic secret that differs from the real one; the KEM
   round-trip tests cover all four sets.
 
-NTRU is not yet in the constant-time gate (`tests/ct/ct_gate.txt`); it
-has not been run under ctgrind. The reference is written to be constant
-time (the fixed-weight sampler sorts with a constant-time network, the
-inversions are Bernstein-Yang constant-time loops, and decapsulation
-selects the rejection secret with a mask).
+NTRU is in the constant-time gate (`tests/ct/ct_gate.txt`). Under
+ctgrind (`tests/ct`) all four sets are clean with gcc -O2 and clang -O2
+on x86-64, with no annotation and no change to the reference: the
+fixed-weight sampler sorts with a constant-time network, the inversions
+are Bernstein-Yang constant-time loops, and decapsulation selects the
+rejection secret with a mask.
 
 ## Updating
 

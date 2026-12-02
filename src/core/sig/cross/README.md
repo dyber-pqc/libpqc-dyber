@@ -70,6 +70,10 @@ made by `vendor_cross.py` and noted in every file's header:
   C makes them VLAs; MSVC does not support those. They are sized by the
   same constant expression.
 
+- **Constant-time annotations.** `PQC_CT_DECLASSIFY` marks public the
+  values listed under Constant time below, and `RESTR_TO_VAL()` passes its
+  shift count through a value barrier. Neither changes the output.
+
 `namespace.h` prefixes every external symbol with the parameter set
 (`pqc_cross_rsdp_128_fast_...`). Each `cross_rsdp_*.c` defines the
 reference's selection macros (`CATEGORY_1/3/5`, `RSDP`, `SPEED` with
@@ -96,8 +100,36 @@ parameter set's.
   the files. It also checks the request file, verifies every signature,
   and checks that a modified signature, message or public key and a
   truncated signature are rejected.
-- Constant-time execution has **not** been checked: CROSS is not in
-  `tests/ct/ct_gate.txt`.
+- The six sets are in the ctgrind gate (`tests/ct/ct_gate.txt`): key
+  generation and signing are clean under Valgrind with every random byte
+  marked secret, built with gcc -O2 and with clang -O2 (see Constant
+  time).
+
+## Constant time
+
+With gcc -O2, ctgrind reported six sites per parameter set, none a leak:
+
+- The CSPRNG samplers reject candidates that are out of range
+  (`csprng_fz_vec` for e_bar and e_bar', `csprng_fp_vec` for u'). A
+  rejected candidate is discarded, and whether a candidate is accepted is
+  independent of the values kept, so it reveals only which candidates were
+  discarded. The accept bit is marked public with `PQC_CT_DECLASSIFY`.
+- `csprng_fp_mat` expands the public matrix V from seed_pk, which is half
+  of the public key: seed_pk is marked public where it is derived from the
+  secret seed (in key generation and in `expand_sk()` when signing).
+- `csprng_fp_vec_chall_1` and `expand_digest_to_fixed_weight` expand the
+  two challenges, from H(H(m) || digest_cmt || salt) and from
+  digest_chall_2. The salt, digest_cmt and digest_chall_2 are fields of
+  the signature, and the verifier recomputes both challenges from them;
+  they are marked public where signing produces them.
+
+With clang -O2 there was one more: clang vectorises the loop in
+`fp_vec_by_restr_vec_scaled()` and computes `RESTR_TO_VAL()` (a constant
+table shifted by eight times a secret exponent) with vector shifts.
+Those take constant time on x86, but memcheck requires a vector shift's
+count to be defined and reports it. `RESTR_TO_VAL()` now puts the exponent
+through `pqc_ct_barrier_u32()` (`core/common/ct_barrier.h`), which keeps
+such loops scalar so that ctgrind checks them; the value is the same.
 
 ## Updating
 

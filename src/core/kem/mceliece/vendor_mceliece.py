@@ -42,8 +42,10 @@ HEADER = ('/*\n'
           ' * (up to 1.7 MB) on the heap instead of the stack and without VLAs,\n'
           ' * an RNG failure is returned instead of ignored, controlbits.c and\n'
           ' * int32_sort.h shift and subtract in uint32_t where int32_t would\n'
-          ' * overflow, and SHAKE256, the RNG and crypto_declassify come from the\n'
-          ' * library. See ../../README.md.\n'
+          ' * overflow, gf.c, pk_gen.c and controlbits.c pass masks and bits\n'
+          ' * through a value barrier so that clang keeps them branch-free, and\n'
+          ' * SHAKE256, the RNG and crypto_declassify come from the library.\n'
+          ' * See ../../README.md.\n'
           ' */\n')
 
 
@@ -54,7 +56,47 @@ def sub1(s, old, new, what):
     return s.replace(old, new)
 
 
+BARRIER = '#include "core/common/ct_barrier.h" /* libpqc-dyber */\n'
+
+
+def ct_barriers(name, s):
+    """Value barriers (core/common/ct_barrier.h) where clang -O2 turned
+    the reference's masked arithmetic into secret-dependent branches, found
+    by ctgrind (tests/ct) in key generation. The arithmetic is unchanged."""
+    if name == 'gf.c':
+        # t0 * (bit of t1): clang branches on the bit.
+        s = sub1(s, '#include "gf.h"\n', '#include "gf.h"\n' + BARRIER, 'gf.c include')
+        s = sub1(s, '\ttmp = t0 * (t1 & 1);\n',
+                 '\ttmp = t0 * pqc_ct_barrier_u32(t1 & 1); /* libpqc-dyber: barrier */\n',
+                 'gf_mul bit 0')
+        s = sub1(s, '\t\ttmp ^= (t0 * (t1 & (1 << i)));\n',
+                 '\t\ttmp ^= (t0 * pqc_ct_barrier_u32(t1 & (1 << i))); /* libpqc-dyber: barrier */\n',
+                 'gf_mul bit i')
+    elif name == 'pk_gen.c':
+        # The row-reduction masks: clang branches around the row update.
+        s = sub1(s, '#include "crypto_declassify.h"\n',
+                 '#include "crypto_declassify.h"\n' + BARRIER, 'pk_gen.c include')
+        s, n = re.subn(r'^(\t+)mask = -mask;\n',
+                       r'\1mask = -mask;\n'
+                       r'\1mask = (unsigned char) pqc_ct_barrier_u32(mask); /* libpqc-dyber: barrier */\n',
+                       s, flags=re.M)
+        assert n == 2, f'pk_gen masks: {n}'
+    elif name == 'controlbits.c':
+        # layer(): clang branches on the control bit instead of masking.
+        s = sub1(s, '#include "crypto_declassify.h"\n',
+                 '#include "crypto_declassify.h"\n' + BARRIER, 'controlbits.c include')
+        s = sub1(s, '      m = -m;\n      d &= m;\n',
+                 '      m = -m;\n'
+                 '      m = (int16_t) pqc_ct_barrier_u32((uint32_t) m); /* libpqc-dyber: barrier */\n'
+                 '      d &= m;\n', 'layer mask')
+    return s
+
+
 def patch(name, s):
+    return ct_barriers(name, patch_base(name, s))
+
+
+def patch_base(name, s):
     if name == 'operations.c':
         # Key generation: r, perm and pi, and the buffers pk_gen and
         # controlbitsfrompermutation use, total 0.3 MB to 1.9 MB depending

@@ -5,8 +5,11 @@
  * licensed under Apache-2.0. Changes for libpqc-dyber: SHAKE256 and
  * the RNG come from the library (utils_hash.h, utils_randombytes.h),
  * randombytes() reports failure and key generation and signing
- * return it, and the AES-128 functions are prefixed per parameter
- * set (namespace.h). See ../README.md.
+ * return it, the AES-128 functions are prefixed per parameter set
+ * (namespace.h), and the reference's Valgrind markers for the
+ * vinegar retry and pk_seed are PQC_CT_DECLASSIFY (ctgrind), and
+ * gf16.h passes the bits it multiplies by through a value barrier
+ * so that clang keeps them branch-free. See ../README.md.
  */
 // SPDX-License-Identifier: CC0 OR Apache-2.0
 /// @file gf16.h
@@ -17,6 +20,7 @@
 #define _GF16_H_
 
 #include <stdint.h>
+#include "core/common/ct_barrier.h"  // libpqc-dyber
 
 
 
@@ -194,22 +198,22 @@ static inline uint32_t gf16v_mul_u32(uint32_t a, uint8_t b) {
     uint32_t a_msb;
     uint32_t a32 = a;
     uint32_t b32 = b;
-    uint32_t r32 = a32 * (b32 & 1);
+    uint32_t r32 = a32 * pqc_ct_barrier_u32(b32 & 1);
 
     a_msb = a32 & 0x88888888; // MSB, 3rd bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 3) * 3);
-    r32 ^= (a32) * ((b32 >> 1) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 1) & 1);
 
     a_msb = a32 & 0x88888888; // MSB, 3rd bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 3) * 3);
-    r32 ^= (a32) * ((b32 >> 2) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 2) & 1);
 
     a_msb = a32 & 0x88888888; // MSB, 3rd bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 3) * 3);
-    r32 ^= (a32) * ((b32 >> 3) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 3) & 1);
 
     return r32;
 
@@ -262,42 +266,42 @@ static inline uint32_t gf256v_mul_u32(uint32_t a, uint8_t b) {
     uint32_t a_msb;
     uint32_t a32 = a;
     uint32_t b32 = b;
-    uint32_t r32 = a32 * (b32 & 1);
+    uint32_t r32 = a32 * pqc_ct_barrier_u32(b32 & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 1) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 1) & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 2) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 2) & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 3) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 3) & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 4) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 4) & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 5) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 5) & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 6) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 6) & 1);
 
     a_msb = a32 & 0x80808080; // MSB, 7th bits
     a32 ^= a_msb;   // clear MSB
     a32 = (a32 << 1) ^ ((a_msb >> 7) * 0x1b);
-    r32 ^= (a32) * ((b32 >> 7) & 1);
+    r32 ^= (a32) * pqc_ct_barrier_u32((b32 >> 7) & 1);
 
     return r32;
 }

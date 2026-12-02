@@ -6,7 +6,9 @@
  * builds on every architecture, BITMASK shifts a 64-bit one (1UL is
  * 32 bits on Windows, which broke HQC-5 there), and SHA-3/SHAKE and
  * the RNG come from the library (fips202.h, randombytes.h); vector.c
- * marks the key sampler's accept bit public for ctgrind.
+ * marks the key sampler's accept bit public for ctgrind, and value
+ * barriers keep clang -O2 from branching on the decapsulation mask
+ * (hqc-kem.c) or vectorising the support writer (vector.c).
  * See ../README.md.
  */
 /**
@@ -15,6 +17,7 @@
  */
 
 #include "vector.h"
+#include "core/common/ct_barrier.h"
 #include "core/common/ct_check.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -163,7 +166,7 @@ void vect_write_support_to_vector(uint64_t *v, uint32_t *support, uint16_t weigh
 
     for (size_t i = 0; i < weight; i++) {
         index_tab[i] = support[i] >> 6;
-        int32_t pos = support[i] & 0x3f;
+        int32_t pos = (int32_t)pqc_ct_barrier_u32(support[i] & 0x3f); // libpqc-dyber: ct_barrier.h
         bit_tab[i] = ((uint64_t)1) << pos;
     }
 
