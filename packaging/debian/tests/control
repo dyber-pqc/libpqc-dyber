@@ -1,0 +1,6 @@
+Tests: consumer
+Depends: libpqc-dev, build-essential, cmake, pkgconf
+Restrictions: allow-stderr
+
+Tests: cli
+Depends: pqc-cli

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Build and run packaging/consumer against the installed libpqc-dev:
+# CMake package (shared and static) and pkg-config.
+set -eu
+WORK=${AUTOPKGTEST_TMP:-$(mktemp -d)}
+sh packaging/consumer/run.sh "" "$WORK"

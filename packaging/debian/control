@@ -1,0 +1,56 @@
+Source: libpqc-dyber
+Section: libs
+Priority: optional
+Maintainer: libpqc-dyber maintainers <enterprise@dyber.org>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.16),
+               python3 <!nocheck>
+Standards-Version: 4.7.0
+Homepage: https://github.com/dyber-pqc/libpqc-dyber
+Vcs-Browser: https://github.com/dyber-pqc/libpqc-dyber
+Vcs-Git: https://github.com/dyber-pqc/libpqc-dyber.git
+Rules-Requires-Root: no
+
+Package: libpqc0
+Architecture: any
+Multi-Arch: same
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
+Description: post-quantum cryptography library
+ libpqc-dyber is a C11 library of post-quantum key encapsulation
+ mechanisms and signature schemes: ML-KEM (FIPS 203), ML-DSA (FIPS 204)
+ and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC, BIKE,
+ FrodoKEM, Classic McEliece, NTRU, NTRU Prime, FN-DSA (Falcon), MAYO,
+ UOV, CROSS and SNOVA from their designers' reference code; the stateful
+ hash-based schemes LMS and XMSS; and hybrids with X25519, Ed25519 and
+ P-256.
+ .
+ This package contains the shared library.
+
+Package: libpqc-dev
+Section: libdevel
+Architecture: any
+Multi-Arch: same
+Depends: libpqc0 (= ${binary:Version}),
+         ${misc:Depends}
+Description: post-quantum cryptography library - development files
+ libpqc-dyber is a C11 library of post-quantum key encapsulation
+ mechanisms and signature schemes, including ML-KEM (FIPS 203), ML-DSA
+ (FIPS 204) and SLH-DSA (FIPS 205).
+ .
+ This package contains the headers, the static library, the pkg-config
+ file (libpqc) and the CMake package (find_package(libpqc-dyber)).
+
+Package: pqc-cli
+Section: utils
+Architecture: any
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
+Description: post-quantum cryptography command-line tool
+ libpqc-dyber is a C11 library of post-quantum key encapsulation
+ mechanisms and signature schemes, including ML-KEM (FIPS 203), ML-DSA
+ (FIPS 204) and SLH-DSA (FIPS 205).
+ .
+ This package contains pqc-cli, which lists the algorithms and generates
+ keys, encapsulates, decapsulates, signs and verifies from the command
+ line.

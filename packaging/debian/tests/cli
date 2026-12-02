@@ -1,0 +1,7 @@
+#!/bin/sh
+# The packaged tool runs and finds the standard algorithms.
+set -eu
+pqc-cli version
+pqc-cli algorithms | tee "${AUTOPKGTEST_TMP:-/tmp}/algs"
+grep -q "ML-KEM-768" "${AUTOPKGTEST_TMP:-/tmp}/algs"
+grep -q "ML-DSA-65" "${AUTOPKGTEST_TMP:-/tmp}/algs"

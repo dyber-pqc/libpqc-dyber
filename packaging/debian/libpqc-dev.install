@@ -1,0 +1,5 @@
+usr/include/pqc
+usr/lib/${DEB_HOST_MULTIARCH}/libpqc.a
+usr/lib/${DEB_HOST_MULTIARCH}/libpqc.so
+usr/lib/${DEB_HOST_MULTIARCH}/pkgconfig/libpqc.pc
+usr/lib/${DEB_HOST_MULTIARCH}/cmake/libpqc-dyber

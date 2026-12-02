@@ -1,0 +1,38 @@
+#!/usr/bin/make -f
+# libpqc-dyber Debian packaging
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
+
+BUILDDIR := obj-$(DEB_HOST_GNU_TYPE)
+
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS) $(DEB_BUILD_PROFILES)))
+  PQC_TESTS := ON
+else
+  PQC_TESTS := OFF
+endif
+
+%:
+	dh $@ --buildsystem=cmake --builddirectory=$(BUILDDIR)
+
+# The library picks SIMD code paths at run time; nothing here depends on
+# the build machine's CPU.
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-DPQC_BUILD_SHARED=ON \
+		-DPQC_BUILD_STATIC=ON \
+		-DPQC_BUILD_CLI=ON \
+		-DPQC_CLI_LINK_SHARED=ON \
+		-DPQC_BUILD_BENCHMARKS=OFF \
+		-DPQC_BUILD_TESTS=$(PQC_TESTS)
+
+# Everything except the OpenSSL interoperability test (it needs an
+# OpenSSL >= 3.5 command line, not a build dependency) and fuzzer smoke
+# runs (Clang-only builds).
+override_dh_auto_test:
+ifeq ($(PQC_TESTS),ON)
+	cd $(BUILDDIR) && ctest --output-on-failure \
+		$(addprefix -j,$(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))) \
+		-E '^(test_openssl_interop|.*_smoke)$$'
+endif

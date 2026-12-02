@@ -298,7 +298,8 @@ set(PQC_INCLUDE_DIRS
 # Static library
 if(PQC_BUILD_STATIC)
     add_library(pqc_static STATIC ${PQC_ALL_SOURCES})
-    target_include_directories(pqc_static PUBLIC ${PQC_INCLUDE_DIRS})
+    target_include_directories(pqc_static PUBLIC
+        "$<BUILD_INTERFACE:${PQC_INCLUDE_DIRS}>" "$<INSTALL_INTERFACE:include>")
     if(MSVC AND PQC_BUILD_SHARED)
         # On MSVC, shared lib also produces pqc.lib (import lib),
         # so name the static lib differently to avoid collision.
@@ -338,7 +339,8 @@ endif()
 # Shared library
 if(PQC_BUILD_SHARED)
     add_library(pqc_shared SHARED ${PQC_ALL_SOURCES})
-    target_include_directories(pqc_shared PUBLIC ${PQC_INCLUDE_DIRS})
+    target_include_directories(pqc_shared PUBLIC
+        "$<BUILD_INTERFACE:${PQC_INCLUDE_DIRS}>" "$<INSTALL_INTERFACE:include>")
     set_target_properties(pqc_shared PROPERTIES
         OUTPUT_NAME pqc
         VERSION ${PROJECT_VERSION}
@@ -389,17 +391,25 @@ endif()
 # CLI tool
 if(PQC_BUILD_CLI)
     add_executable(pqc-cli bindings/shell/pqc_cli.c)
-    target_link_libraries(pqc-cli PRIVATE pqc_static)
+    # Distribution packages link the tool against the shared library.
+    option(PQC_CLI_LINK_SHARED "Link pqc-cli against the shared library" OFF)
+    if(PQC_CLI_LINK_SHARED AND PQC_BUILD_SHARED)
+        target_link_libraries(pqc-cli PRIVATE pqc_shared)
+    else()
+        target_link_libraries(pqc-cli PRIVATE pqc_static)
+    endif()
     target_include_directories(pqc-cli PRIVATE ${PQC_INCLUDE_DIRS})
 endif()
 
 # Install
 include(GNUInstallDirs)
 if(PQC_BUILD_STATIC)
-    install(TARGETS pqc_static ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(TARGETS pqc_static EXPORT libpqc-dyberTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()
 if(PQC_BUILD_SHARED)
-    install(TARGETS pqc_shared
+    install(TARGETS pqc_shared EXPORT libpqc-dyberTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     )
@@ -410,6 +420,68 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/include/pqc/pqc_config.h"
 )
 if(PQC_BUILD_CLI)
     install(TARGETS pqc-cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+# Package files for consumers:
+#   CMake:      find_package(libpqc-dyber CONFIG) -> libpqc-dyber::pqc
+#               (the shared library if built, else the static one) and
+#               libpqc-dyber::pqc_static
+#   pkg-config: libpqc (-lpqc)
+# See packaging/README.md.
+include(CMakePackageConfigHelpers)
+set(PQC_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/libpqc-dyber"
+    CACHE STRING "Where to install the CMake package files")
+if(PQC_BUILD_SHARED)
+    set_target_properties(pqc_shared PROPERTIES EXPORT_NAME pqc)
+    # Consumers of the DLL import its symbols (include/pqc/export.h).
+    target_compile_definitions(pqc_shared INTERFACE PQC_SHARED)
+endif()
+if(PQC_BUILD_STATIC)
+    set_target_properties(pqc_static PROPERTIES EXPORT_NAME pqc_static)
+endif()
+if(PQC_BUILD_SHARED OR PQC_BUILD_STATIC)
+    install(EXPORT libpqc-dyberTargets
+        NAMESPACE libpqc-dyber::
+        DESTINATION "${PQC_INSTALL_CMAKEDIR}")
+    configure_package_config_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/libpqc-dyberConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfig.cmake"
+        INSTALL_DESTINATION "${PQC_INSTALL_CMAKEDIR}")
+    # 0.x releases may change the API between minor versions.
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfigVersion.cmake"
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMinorVersion)
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfigVersion.cmake"
+        DESTINATION "${PQC_INSTALL_CMAKEDIR}")
+
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+        set(PQC_PC_LIBDIR "${CMAKE_INSTALL_LIBDIR}")
+    else()
+        set(PQC_PC_LIBDIR "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
+    endif()
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+        set(PQC_PC_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
+    else()
+        set(PQC_PC_INCLUDEDIR "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
+    if(WIN32)
+        set(PQC_PC_LIBS_PRIVATE "-lbcrypt")
+    else()
+        set(PQC_PC_LIBS_PRIVATE "-lm -pthread")
+    endif()
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/libpqc.pc.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/libpqc.pc" @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libpqc.pc"
+            DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+endif()
+
+# OpenSSL 3 provider (integrations/openssl); needs OpenSSL 3.0+ headers.
+option(PQC_BUILD_OPENSSL_PROVIDER "Build the OpenSSL 3 provider module" OFF)
+if(PQC_BUILD_OPENSSL_PROVIDER)
+    add_subdirectory(integrations/openssl)
 endif()
 
 # Summary
