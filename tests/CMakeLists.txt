@@ -382,6 +382,18 @@ if(PQC_BUILD_FUZZERS)
     endforeach()
 endif()
 
+# Random number generator: arguments, pqc_set_rng(), and fork safety (a
+# child after fork() must never repeat its parent's output). The fork part
+# runs on POSIX only.
+add_executable(test_rng unit/test_rng.c)
+target_link_libraries(test_rng PRIVATE pqc_static)
+if(NOT WIN32)
+    target_link_libraries(test_rng PRIVATE Threads::Threads)
+endif()
+target_include_directories(test_rng PRIVATE ${PQC_INCLUDE_DIRS})
+add_test(NAME test_rng COMMAND test_rng)
+set_tests_properties(test_rng PROPERTIES TIMEOUT 300)
+
 # No secret data left on the stack after keygen, encaps, decaps or signing,
 # for every algorithm (docs/zeroization.md). Skipped (77) under ASan, MSan
 # and MSVC /RTC, where the stack cannot be inspected this way.
