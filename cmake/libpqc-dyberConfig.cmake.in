@@ -1,0 +1,30 @@
+# libpqc-dyber CMake package configuration
+# Copyright (c) 2024-2026 Dyber, Inc.
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+#   find_package(libpqc-dyber 0.4 CONFIG REQUIRED)
+#   target_link_libraries(app PRIVATE libpqc-dyber::pqc)
+#
+# Targets:
+#   libpqc-dyber::pqc         the shared library when it was installed,
+#                             otherwise the static one
+#   libpqc-dyber::pqc_static  the static library, when it was installed
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+if(NOT WIN32)
+    # The static library needs the thread library (pthread_once).
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_dependency(Threads)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/libpqc-dyberTargets.cmake")
+
+if(NOT TARGET libpqc-dyber::pqc AND TARGET libpqc-dyber::pqc_static)
+    add_library(libpqc-dyber::pqc INTERFACE IMPORTED)
+    set_target_properties(libpqc-dyber::pqc PROPERTIES
+        INTERFACE_LINK_LIBRARIES libpqc-dyber::pqc_static)
+endif()
+
+check_required_components(libpqc-dyber)

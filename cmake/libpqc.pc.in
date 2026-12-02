@@ -1,0 +1,12 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=@PQC_PC_LIBDIR@
+includedir=@PQC_PC_INCLUDEDIR@
+
+Name: libpqc
+Description: Post-quantum cryptography library (libpqc-dyber)
+URL: @PROJECT_HOMEPAGE_URL@
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lpqc
+Libs.private: @PQC_PC_LIBS_PRIVATE@
+Cflags: -I${includedir}
