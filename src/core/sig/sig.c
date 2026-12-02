@@ -14,12 +14,12 @@
 #include "pqc/common.h"
 #include "pqc/pqc_config.h"
 #include "core/sig/sig_internal.h"
+#include "core/common/once.h"
 
 static const pqc_sig_vtable_t *sig_vtables[PQC_SIG_MAX_ALGORITHMS];
 /* Set for algorithms known not to work; see pqc_set_experimental(). */
 static unsigned char sig_experimental[PQC_SIG_MAX_ALGORITHMS];
 static int sig_count = 0;
-static int sig_initialized = 0;
 static int sig_registering_experimental = 0;
 
 int pqc_sig_add_vtable(const pqc_sig_vtable_t *vt) {
@@ -42,9 +42,12 @@ static int sig_visible(int i) {
     return !sig_experimental[i] || pqc_experimental_enabled();
 }
 
-int pqc_sig_register_all(void) {
-    if (sig_initialized) return 0;
-    sig_initialized = 1;
+/*
+ * Fills the registry. Runs exactly once, under sig_register_once():
+ * every lookup calls pqc_sig_register_all() first, possibly from several
+ * threads at once, and none may see a half-filled table.
+ */
+static void sig_register_all_once(void) {
 
 #ifdef PQC_ENABLE_SIG_MLDSA
     pqc_sig_mldsa_register();
@@ -80,6 +83,12 @@ int pqc_sig_register_all(void) {
     pqc_hybrid_sig_register();
 #endif
 
+}
+
+PQC_DEFINE_ONCE(sig_register_once, sig_register_all_once)
+
+int pqc_sig_register_all(void) {
+    sig_register_once();
     return 0;
 }
 

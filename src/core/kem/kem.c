@@ -14,12 +14,12 @@
 #include "pqc/common.h"
 #include "pqc/pqc_config.h"
 #include "core/kem/kem_internal.h"
+#include "core/common/once.h"
 
 static const pqc_kem_vtable_t *kem_vtables[PQC_KEM_MAX_ALGORITHMS];
 /* Set for algorithms known not to work; see pqc_set_experimental(). */
 static unsigned char kem_experimental[PQC_KEM_MAX_ALGORITHMS];
 static int kem_count = 0;
-static int kem_initialized = 0;
 static int kem_registering_experimental = 0;
 
 int pqc_kem_add_vtable(const pqc_kem_vtable_t *vt) {
@@ -42,9 +42,12 @@ static int kem_visible(int i) {
     return !kem_experimental[i] || pqc_experimental_enabled();
 }
 
-int pqc_kem_register_all(void) {
-    if (kem_initialized) return 0;
-    kem_initialized = 1;
+/*
+ * Fills the registry. Runs exactly once, under kem_register_once():
+ * every lookup calls pqc_kem_register_all() first, possibly from several
+ * threads at once, and none may see a half-filled table.
+ */
+static void kem_register_all_once(void) {
 
 #ifdef PQC_ENABLE_KEM_MLKEM
     pqc_kem_mlkem_register();
@@ -71,6 +74,12 @@ int pqc_kem_register_all(void) {
     pqc_hybrid_kem_register();
 #endif
 
+}
+
+PQC_DEFINE_ONCE(kem_register_once, kem_register_all_once)
+
+int pqc_kem_register_all(void) {
+    kem_register_once();
     return 0;
 }
 
