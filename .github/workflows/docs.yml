@@ -1,0 +1,45 @@
+name: API docs
+
+# Builds the API reference (docs/Doxyfile) from the public headers. The
+# Doxyfile turns every warning into an error, so this fails when a public
+# function, type, enum value or macro is undocumented, a parameter is
+# missing from its documentation, or a reference is broken.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'include/**'
+      - 'docs/Doxyfile'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'include/**'
+      - 'docs/Doxyfile'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  doxygen:
+    name: Doxygen (warnings are errors)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Doxygen
+        run: sudo apt-get update && sudo apt-get install -y doxygen
+      - name: Build the API reference
+        run: |
+          doxygen --version
+          mkdir -p build/docs
+          PQC_VERSION="$(tr -d '[:space:]' < VERSION)" doxygen docs/Doxyfile
+      - name: Upload the HTML
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-docs
+          path: build/docs/html
+          retention-days: 14
