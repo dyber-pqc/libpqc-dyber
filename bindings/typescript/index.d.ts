@@ -55,6 +55,7 @@ declare module '@dyber/pqc' {
         readonly PQC_ERROR_BUFFER_TOO_SMALL: -9;
         readonly PQC_ERROR_INTERNAL: -10;
         readonly PQC_ERROR_STATE_EXHAUSTED: -11;
+        readonly PQC_ERROR_STATE_PERSIST_FAILED: -12;
     };
 
     /** Name of a libpqc status, e.g. "PQC_ERROR_NOT_SUPPORTED". */
@@ -175,6 +176,9 @@ declare module '@dyber/pqc' {
         readonly NTRUPRIME_SNTRUP953: 'sntrup953';
         readonly NTRUPRIME_SNTRUP1013: 'sntrup1013';
         readonly NTRUPRIME_SNTRUP1277: 'sntrup1277';
+        readonly X25519MLKEM768: 'X25519MLKEM768';
+        readonly SECP256R1MLKEM768: 'SecP256r1MLKEM768';
+        readonly XWING: 'X-Wing';
         readonly HYBRID_MLKEM768_X25519: 'ML-KEM-768+X25519';
         readonly HYBRID_MLKEM1024_P256: 'ML-KEM-1024+P256';
     };
@@ -233,6 +237,10 @@ declare module '@dyber/pqc' {
         readonly XMSS_SHA2_10_256: 'XMSS-SHA2-10-256';
         readonly XMSS_SHA2_16_256: 'XMSS-SHA2-16-256';
         readonly XMSS_SHA2_20_256: 'XMSS-SHA2-20-256';
+        readonly MLDSA44_ED25519_SHA512: 'MLDSA44-Ed25519-SHA512';
+        readonly MLDSA44_ECDSA_P256_SHA256: 'MLDSA44-ECDSA-P256-SHA256';
+        readonly MLDSA65_ED25519_SHA512: 'MLDSA65-Ed25519-SHA512';
+        readonly MLDSA65_ECDSA_P256_SHA512: 'MLDSA65-ECDSA-P256-SHA512';
         readonly HYBRID_MLDSA65_ED25519: 'ML-DSA-65+Ed25519';
         readonly HYBRID_MLDSA87_P256: 'ML-DSA-87+P256';
     };

@@ -20,6 +20,7 @@ const Status = Object.freeze({
     PQC_ERROR_BUFFER_TOO_SMALL: -9,
     PQC_ERROR_INTERNAL: -10,
     PQC_ERROR_STATE_EXHAUSTED: -11,
+    PQC_ERROR_STATE_PERSIST_FAILED: -12,
 });
 
 /**

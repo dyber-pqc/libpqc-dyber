@@ -66,7 +66,10 @@ set(unexpected "")
 foreach(sym ${exported})
     list(FIND expected "${sym}" idx)
     list(FIND toolchain_syms "${sym}" tidx)
-    if(idx EQUAL -1 AND tidx EQUAL -1)
+    # Sanitizer builds export the runtime's own symbols (__msan_*,
+    # __asan_*, ...) from every instrumented shared object.
+    if(idx EQUAL -1 AND tidx EQUAL -1 AND
+       NOT sym MATCHES "^__(asan|msan|tsan|ubsan|lsan|hwasan|sanitizer)_")
         list(APPEND unexpected "${sym}")
     endif()
 endforeach()

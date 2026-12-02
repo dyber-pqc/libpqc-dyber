@@ -27,14 +27,50 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <pqc/pqc.h>
 
 /* -------------------------------------------------------------------------- */
 /* File I/O helpers                                                            */
 /* -------------------------------------------------------------------------- */
 
-static int write_file(const char *path, const uint8_t *data, size_t len) {
-    FILE *f = fopen(path, "wb");
+/*
+ * Open `path` for writing, creating or truncating it. Secret files (secret
+ * keys, shared secrets) are created readable by the owner only (0600) on
+ * POSIX, and an existing file is narrowed to 0600 before anything is
+ * written to it; other files are created 0644. Both are further limited by
+ * the umask. Windows files inherit the ACL of their directory.
+ */
+static FILE *open_for_write(const char *path, int secret) {
+#ifdef _WIN32
+    (void)secret;
+    return fopen(path, "wb");
+#else
+    mode_t mode = secret ? (S_IRUSR | S_IWUSR)
+                         : (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+    FILE *f;
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, mode);
+    if (fd < 0)
+        return NULL;
+    if (secret && fchmod(fd, S_IRUSR | S_IWUSR) != 0) {
+        close(fd);
+        return NULL;
+    }
+    f = fdopen(fd, "wb");
+    if (!f)
+        close(fd);
+    return f;
+#endif
+}
+
+static int write_file(const char *path, const uint8_t *data, size_t len,
+                      int secret) {
+    FILE *f = open_for_write(path, secret);
     if (!f) {
         fprintf(stderr, "Error: cannot open '%s' for writing\n", path);
         return -1;
@@ -56,7 +92,8 @@ static int write_file(const char *path, const uint8_t *data, size_t len) {
  * rename it over the original, so an interrupted write cannot leave a
  * truncated key behind.
  */
-static int replace_file(const char *path, const uint8_t *data, size_t len) {
+static int replace_file(const char *path, const uint8_t *data, size_t len,
+                        int secret) {
     size_t n = strlen(path);
     char *tmp = (char *)malloc(n + 5);
     int ret = -1;
@@ -66,7 +103,7 @@ static int replace_file(const char *path, const uint8_t *data, size_t len) {
     }
     memcpy(tmp, path, n);
     memcpy(tmp + n, ".tmp", 5);
-    if (write_file(tmp, data, len) == 0) {
+    if (write_file(tmp, data, len, secret) == 0) {
         if (rename(tmp, path) == 0) {
             ret = 0;
         } else if (remove(path) == 0 && rename(tmp, path) == 0) {
@@ -245,8 +282,8 @@ static int cmd_keygen(const char *algorithm, int argc, char **argv) {
         fprintf(stderr, "Error: keygen failed: %s\n", pqc_status_string(rc));
         ret = 1;
     } else {
-        if (write_file(pk_path, pk, pk_size) < 0) ret = 1;
-        if (write_file(sk_path, sk, sk_size) < 0) ret = 1;
+        if (write_file(pk_path, pk, pk_size, 0) < 0) ret = 1;
+        if (write_file(sk_path, sk, sk_size, 1) < 0) ret = 1;
         if (ret == 0) {
             printf("%s keypair generated (%s)\n", kind, algorithm);
             printf("  Public key:  %s (%zu bytes)\n", pk_path, pk_size);
@@ -290,8 +327,8 @@ static int cmd_encaps(const char *algorithm, int argc, char **argv) {
         fprintf(stderr, "Error: encaps failed: %s\n", pqc_status_string(rc));
         ret = 1;
     } else {
-        if (write_file(ct_path, ct, ct_size) < 0) ret = 1;
-        if (write_file(ss_path, ss, ss_size) < 0) ret = 1;
+        if (write_file(ct_path, ct, ct_size, 0) < 0) ret = 1;
+        if (write_file(ss_path, ss, ss_size, 1) < 0) ret = 1;
         if (ret == 0) {
             printf("Encapsulation complete (%s)\n", algorithm);
             printf("  Ciphertext:    %s (%zu bytes)\n", ct_path, ct_size);
@@ -332,7 +369,7 @@ static int cmd_decaps(const char *algorithm, int argc, char **argv) {
     if (rc != PQC_OK) {
         fprintf(stderr, "Error: decaps failed: %s\n", pqc_status_string(rc));
         ret = 1;
-    } else if (write_file(ss_path, ss, ss_size) < 0) {
+    } else if (write_file(ss_path, ss, ss_size, 1) < 0) {
         ret = 1;
     } else {
         printf("Decapsulation complete (%s)\n", algorithm);
@@ -382,12 +419,12 @@ static int cmd_sign(const char *algorithm, int argc, char **argv) {
     if (rc != PQC_OK) {
         fprintf(stderr, "Error: sign failed: %s\n", pqc_status_string(rc));
         ret = 1;
-    } else if (stateful && replace_file(sk_path, sk, sk_size) < 0) {
+    } else if (stateful && replace_file(sk_path, sk, sk_size, 1) < 0) {
         /* The key advanced but could not be saved: release no signature. */
         fprintf(stderr, "Error: could not save the updated secret key; "
                         "no signature written\n");
         ret = 1;
-    } else if (write_file(sig_path, sig_buf, sig_len) < 0) {
+    } else if (write_file(sig_path, sig_buf, sig_len, 0) < 0) {
         ret = 1;
     } else {
         printf("Signature created (%s)\n", algorithm);

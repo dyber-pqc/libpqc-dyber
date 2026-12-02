@@ -43,6 +43,7 @@ static const char *status_code(pqc_status_t st)
     case PQC_ERROR_BUFFER_TOO_SMALL:     return "PQC_ERROR_BUFFER_TOO_SMALL";
     case PQC_ERROR_INTERNAL:             return "PQC_ERROR_INTERNAL";
     case PQC_ERROR_STATE_EXHAUSTED:      return "PQC_ERROR_STATE_EXHAUSTED";
+    case PQC_ERROR_STATE_PERSIST_FAILED: return "PQC_ERROR_STATE_PERSIST_FAILED";
     }
     return "PQC_ERROR";
 }

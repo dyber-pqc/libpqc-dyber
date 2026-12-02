@@ -56,6 +56,13 @@ public final class Algorithm {
 
     // ---- Hybrid KEMs ----
 
+    /** X25519MLKEM768, RFC 10024 (TLS group 0x11EC). */
+    public static final String X25519MLKEM768 = "X25519MLKEM768";
+    /** SecP256r1MLKEM768, RFC 10024 (TLS group 0x11EB). */
+    public static final String SECP256R1MLKEM768 = "SecP256r1MLKEM768";
+    /** X-Wing (draft-connolly-cfrg-xwing-kem). */
+    public static final String XWING = "X-Wing";
+    /** Deprecated library-specific hybrid; prefer X25519MLKEM768. */
     public static final String ML_KEM_768_X25519 = "ML-KEM-768+X25519";
     public static final String ML_KEM_1024_P256 = "ML-KEM-1024+P256";
 
@@ -119,6 +126,14 @@ public final class Algorithm {
     public static final String SPHINCS_SHAKE_192F = "SPHINCS+-SHAKE-192f";
     public static final String SPHINCS_SHAKE_256S = "SPHINCS+-SHAKE-256s";
     public static final String SPHINCS_SHAKE_256F = "SPHINCS+-SHAKE-256f";
+    // ---- Composite ML-DSA (RFC 10073) ----
+
+    public static final String MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512";
+    public static final String MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256";
+    public static final String MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512";
+    public static final String MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512";
+
+    /** Deprecated library-specific hybrid; prefer a composite ML-DSA. */
     public static final String ML_DSA_65_ED25519 = "ML-DSA-65+Ed25519";
     public static final String ML_DSA_87_P256 = "ML-DSA-87+P256";
 }

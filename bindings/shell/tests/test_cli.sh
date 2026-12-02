@@ -66,6 +66,18 @@ run decaps $A --sk "$T/sk" --ct "$T/ct" --ss "$T/ss2" || fail "decaps"
 cmp -s "$T/ss1" "$T/ss2" || fail "shared secrets differ"
 ok "ML-KEM-768 round trip"
 
+# Secret keys and shared secrets are owner-only; an existing file is
+# narrowed to 0600 before the secret is written into it.
+perms() { ls -ln "$1" | cut -c1-10; }
+[ "$(perms "$T/sk")" = "-rw-------" ] || fail "sk mode $(perms "$T/sk")"
+[ "$(perms "$T/ss2")" = "-rw-------" ] || fail "ss mode $(perms "$T/ss2")"
+case "$(perms "$T/pk")" in -rw-------|-rw-r--r--|-rw-r-----) ;; *) fail "pk mode $(perms "$T/pk")" ;; esac
+: >"$T/sk_old"
+chmod 644 "$T/sk_old"
+run keygen $A --pk "$T/pk_old" --sk "$T/sk_old" || fail "keygen over an existing file"
+[ "$(perms "$T/sk_old")" = "-rw-------" ] || fail "existing sk left at $(perms "$T/sk_old")"
+ok "secret outputs are created owner-only"
+
 # Implicit rejection: a modified ciphertext still decapsulates, to a
 # different secret.
 for off in 0 543 1087; do
