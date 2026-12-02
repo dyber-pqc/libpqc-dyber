@@ -206,9 +206,9 @@ endif()
 if(PQC_ENABLE_SIG_UOV)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/uov/uov.c
-        src/core/sig/uov/gf256.c
-        src/core/sig/uov/mq.c
-        src/core/sig/uov/keygen.c
+        src/core/sig/uov/uov1.c
+        src/core/sig/uov/uov3.c
+        src/core/sig/uov/uov5.c
     )
 endif()
 if(PQC_ENABLE_SIG_SNOVA)
