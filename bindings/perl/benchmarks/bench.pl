@@ -10,9 +10,7 @@ use strict;
 use warnings;
 use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
 use List::Util qw(sum min);
-use POSIX qw(sqrt);
-
-use PqcDyber;
+use Crypt::PQC::Dyber;
 
 my $DEFAULT_ITERATIONS = 100;
 my $SLOW_ITERATIONS    = 5;
@@ -70,16 +68,14 @@ sub timer_ms {
 # Main
 my $base_iters = $ARGV[0] && $ARGV[0] =~ /^\d+$/ ? int($ARGV[0]) : $DEFAULT_ITERATIONS;
 
-PqcDyber::init();
-
 print "language,algorithm,operation,iterations,"
     . "min_ms,max_ms,mean_ms,median_ms,stddev_ms,ops_per_sec,"
     . "pk_bytes,sk_bytes\n";
 
 # KEM benchmarks
-for my $name (@{ PqcDyber::kem_algorithm_names() }) {
+for my $name (Crypt::PQC::Dyber::kem_algorithms()) {
     my $iters = adjusted_iters($name, $base_iters);
-    my $kem = PqcDyber::Kem->new($name);
+    my $kem = Crypt::PQC::Dyber::KEM->new($name);
     my $pk_size = $kem->public_key_size();
     my $sk_size = $kem->secret_key_size();
 
@@ -102,15 +98,14 @@ for my $name (@{ PqcDyber::kem_algorithm_names() }) {
     @stats = compute_stats(@samples);
     csv_row($name, "decaps", $iters, \@stats, $pk_size, $sk_size);
 
-    $kem->free();
 }
 
 # Signature benchmarks
 my $msg = pack("C*", map { ($_ * 137 + 42) & 0xFF } (0 .. 1023));
 
-for my $name (@{ PqcDyber::sig_algorithm_names() }) {
+for my $name (Crypt::PQC::Dyber::sig_algorithms()) {
     my $iters = adjusted_iters($name, $base_iters);
-    my $sig = PqcDyber::Signature->new($name);
+    my $sig = Crypt::PQC::Dyber::Signature->new($name);
     my $pk_size = $sig->public_key_size();
     my $sk_size = $sig->secret_key_size();
     $iters = min($iters, $SLOW_ITERATIONS) if $sig->is_stateful();
@@ -120,19 +115,19 @@ for my $name (@{ PqcDyber::sig_algorithm_names() }) {
     my @stats = compute_stats(@samples);
     csv_row($name, "keygen", $iters, \@stats, $pk_size, $sk_size);
 
-    # Sign
+    # Sign (stateful schemes advance $sk with every signature)
     my ($pk, $sk) = $sig->keygen();
-    @samples = map { timer_ms(sub { $sig->sign($msg, $sk) }) } (1 .. $iters);
+    my $sign = $sig->is_stateful()
+        ? sub { $sig->sign_stateful($msg, $sk) }
+        : sub { $sig->sign($msg, $sk) };
+    @samples = map { timer_ms($sign) } (1 .. $iters);
     @stats = compute_stats(@samples);
     csv_row($name, "sign(1KB)", $iters, \@stats, $pk_size, $sk_size);
 
     # Verify
-    my $signature = $sig->sign($msg, $sk);
+    my $signature = $sign->();
     @samples = map { timer_ms(sub { $sig->verify($msg, $signature, $pk) }) } (1 .. $iters);
     @stats = compute_stats(@samples);
     csv_row($name, "verify(1KB)", $iters, \@stats, $pk_size, $sk_size);
 
-    $sig->free();
 }
-
-PqcDyber::cleanup();
