@@ -5,13 +5,18 @@
  *
  * Scala binding benchmarks for all PQC algorithms.
  * Uses System.nanoTime for high-resolution timing.
+ * Not a unit test: run its main() to print CSV.
  */
 
-package com.dyber.pqc
+package com.dyber.pqc.scalaapi
 
 import scala.math.{min, sqrt}
 
-object BenchmarkTest {
+object Benchmark {
+
+  /** Stateful schemes advance `sk` in place; stateless ones leave it unchanged. */
+  def signOnce(sig: Signature, msg: Array[Byte], sk: Array[Byte]): Array[Byte] =
+    if (sig.isStateful) sig.signStateful(msg, sk) else sig.sign(msg, sk)
 
   val DefaultIterations = 100
   val SlowIterations = 5
@@ -70,7 +75,7 @@ object BenchmarkTest {
     // KEM benchmarks
     for (name <- PqcLibrary.kemAlgorithmNames()) {
       val iters = adjustedIters(name, baseIters)
-      val kem = new Kem(name)
+      val kem = new KEM(name)
       val pkSize = kem.publicKeySize
       val skSize = kem.secretKeySize
 
@@ -79,15 +84,15 @@ object BenchmarkTest {
       var samples = Array.tabulate(iters)(_ => timerMs(kem.keygen()))
       csvRow(name, "keygen", iters, computeStats(samples), pkSize, skSize)
 
-      val (pk, sk) = kem.keygen()
+      val KEMKeyPair(pk, sk) = kem.keygen()
       samples = Array.tabulate(iters)(_ => timerMs(kem.encaps(pk)))
       csvRow(name, "encaps", iters, computeStats(samples), pkSize, skSize)
 
-      val (ct, _) = kem.encaps(pk)
+      val ct = kem.encaps(pk).ciphertext
       samples = Array.tabulate(iters)(_ => timerMs(kem.decaps(ct, sk)))
       csvRow(name, "decaps", iters, computeStats(samples), pkSize, skSize)
 
-      kem.free()
+      kem.close()
     }
 
     // Signature benchmarks
@@ -103,15 +108,15 @@ object BenchmarkTest {
       var samples = Array.tabulate(iters)(_ => timerMs(sig.keygen()))
       csvRow(name, "keygen", iters, computeStats(samples), pkSize, skSize)
 
-      val (pk, sk) = sig.keygen()
-      samples = Array.tabulate(iters)(_ => timerMs(sig.sign(msg, sk)))
+      val SignatureKeyPair(pk, sk) = sig.keygen()
+      samples = Array.tabulate(iters)(_ => timerMs(signOnce(sig, msg, sk)))
       csvRow(name, "sign(1KB)", iters, computeStats(samples), pkSize, skSize)
 
-      val signature = sig.sign(msg, sk)
+      val signature = signOnce(sig, msg, sk)
       samples = Array.tabulate(iters)(_ => timerMs(sig.verify(msg, signature, pk)))
       csvRow(name, "verify(1KB)", iters, computeStats(samples), pkSize, skSize)
 
-      sig.free()
+      sig.close()
     }
 
     PqcLibrary.cleanup()
