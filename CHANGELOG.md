@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **FN-DSA works, as Falcon round 3.** Key generation in the
+  hand-written FN-DSA code always failed, so FN-DSA-512 and FN-DSA-1024
+  were hidden as experimental. The code is replaced by the Falcon round 3
+  reference implementation (`falcon-round3.zip` from falcon-sign.info,
+  MIT licence), vendored in `src/core/sig/fndsa/ref` with the changes
+  listed in `src/core/sig/fndsa/README.md`: global symbols are prefixed
+  `pqc_fndsa_` and SHAKE256 is the library's. It is the integer-only
+  build, which emulates floating point with integer operations
+  (`FALCON_FPEMU`), so key generation and signing give the same bits
+  under every compiler; with MSVC, gcc and clang it reproduces all 200
+  official known-answer vectors (see Added). FN-DSA is no longer
+  experimental: `pqc_sig_new("FN-DSA-512")` works without
+  `pqc_set_experimental(1)`.
+
+### Changed
+
+- **FN-DSA keys and signatures change.** FIPS 206 is still a draft, so
+  FN-DSA-512 and FN-DSA-1024 implement Falcon-512 and Falcon-1024 from
+  round 3 of the NIST process; they will follow FIPS 206, with new keys
+  and signatures, when it is final. Public keys (897 / 1,793 bytes) and
+  secret keys (1,281 / 2,305 bytes) are the round 3 encodings. Signatures
+  are detached and variable-length, `0x30 + logn | 40-byte nonce |
+  compressed s2` (the Falcon specification's compressed format, as in
+  PQClean and liboqs), typically about 655 / 1,270 bytes; the maximum
+  `pqc_sig_max_signature_size()` reports grows from 666 / 1,280 to
+  752 / 1,462 bytes, the Falcon reference API's bound. (One official
+  FN-DSA-1024 KAT signature is 1,282 bytes.) Nothing produced by earlier
+  releases was usable, since key generation never succeeded.
+- `test_fndsa_quick` is now an ordinary test: it checks the round trip,
+  sizes, header bytes and the encoding rules the KATs do not exercise
+  (trailing bytes, a public-key coefficient >= q, wrong header bytes). It
+  was registered as an expected failure. It now runs under
+  MemorySanitizer too; `test_kat_fndsa` is too slow for MSan and is
+  excluded there, as `test_kat_bike` is. The fuzzers now generate FN-DSA
+  keys and signatures, and the benchmarks include FN-DSA.
+
+### Added
+
+- **Known-answer tests for FN-DSA.** `tests/kat/test_kat_fndsa`
+  regenerates the official `KAT/falcon512-KAT.rsp` and
+  `KAT/falcon1024-KAT.rsp` (100 vectors each, NIST's AES-256 CTR DRBG),
+  building the NIST signed message from the detached signature, compares
+  their SHA-256 with the published files', verifies every signature and
+  checks that a changed nonce, s2 or message and a truncated signature
+  are rejected.
+
+### Known issues
+
+- FN-DSA is not in the ctgrind gate. ctgrind reports 29 sites per
+  parameter set. Most are rejection loops the algorithm defines (key
+  generation retries f and g; the Gaussian sampler retries samples), RNG
+  output that becomes public (the nonce, the encoded signature) or
+  key-validity checks. One is a real leak introduced by the compiler: gcc
+  -O2 compiles the branch-free mask in the reference's emulated
+  `fpr_floor()` into a conditional jump, which in the Gaussian sampler
+  depends on the secret centre of each sample. It needs fixing before
+  FN-DSA joins the gate; see `src/core/sig/fndsa/README.md`.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes
