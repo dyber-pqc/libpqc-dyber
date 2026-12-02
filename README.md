@@ -110,7 +110,7 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 | **FN-DSA (Falcon)** | FIPS 206 (draft) | 1, 5 | NTRU lattices (hash-then-sign) | NIST Draft (~2027). Experimental: does not work yet, hidden by default |
 | **SPHINCS+** | — | 1, 3, 5 | Hash functions | Predecessor to SLH-DSA |
 | **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
-| **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate. Experimental: does not work yet, hidden by default |
+| **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate (round-2 reference, official KATs) |
 | **SNOVA** | NIST Round 2 | 1, 3, 5 | Non-commutative ring UOV | Candidate. Experimental: does not work yet, hidden by default |
 | **CROSS** | CROSS v2.2 (NIST Round 2) | 1, 3, 5 | Restricted Syndrome Decoding | Candidate |
 | **LMS** | RFC 8554 | — | Hash-based (stateful) | Standardized |
@@ -206,7 +206,7 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | MAYO | MAYO-1 | 1 | 1,168 B | 24 B | 321 B |
 | MAYO | MAYO-3 | 3 | 2,656 B | 32 B | 577 B |
 | MAYO | MAYO-5 | 5 | 5,008 B | 40 B | 838 B |
-| UOV | UOV-Is | 1 | 278,432 B | 237,896 B | 96 B |
+| UOV | UOV-Is | 1 | 412,160 B | 348,704 B | 96 B |
 | UOV | UOV-IIIs | 3 | 1,225,440 B | 1,044,320 B | 200 B |
 | UOV | UOV-Vs | 5 | 2,869,440 B | 2,436,704 B | 260 B |
 | SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 100 B |

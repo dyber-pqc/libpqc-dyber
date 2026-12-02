@@ -115,6 +115,22 @@ if(PQC_ENABLE_SIG_CROSS)
     set_tests_properties(test_kat_cross PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
+# UOV against the official round-2 KATs (see tests/kat/test_kat_uov.c).
+if(PQC_ENABLE_SIG_UOV)
+    add_executable(test_kat_uov kat/test_kat_uov.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_uov PRIVATE pqc_static)
+    target_include_directories(test_kat_uov PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    # One test per parameter set, so they run in parallel and each has its
+    # own time limit (UOV-Vs is about 2 minutes in an MSVC Debug build).
+    foreach(set Is III V)
+        add_test(NAME test_kat_uov_${set} COMMAND test_kat_uov ${set})
+        set_tests_properties(test_kat_uov_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat)
+    endforeach()
+endif()
+
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).
 if(PQC_ENABLE_KEM_MLKEM)
     add_executable(test_kat_mlkem kat/test_kat_mlkem.c)

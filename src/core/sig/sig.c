@@ -65,7 +65,7 @@ static void sig_register_all_once(void) {
     REGISTER_EXPERIMENTAL(pqc_sig_mayo_register());
 #endif
 #ifdef PQC_ENABLE_SIG_UOV
-    REGISTER_EXPERIMENTAL(pqc_sig_uov_register());
+    pqc_sig_uov_register();
 #endif
 #ifdef PQC_ENABLE_SIG_SNOVA
     REGISTER_EXPERIMENTAL(pqc_sig_snova_register());
