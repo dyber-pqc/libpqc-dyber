@@ -21,7 +21,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from setuptools import setup
+from setuptools import Distribution, setup
 from setuptools.command.build_py import build_py
 
 try:
@@ -81,6 +81,15 @@ class BuildPyWithNative(build_py):
             raise RuntimeError("built libpqc but found no shared library in %s" % build)
 
 
+class BinaryDistribution(Distribution):
+    """The package carries a native library, so its files belong in the
+    wheel's platform-specific (platlib) part; auditwheel refuses a shared
+    library under purelib."""
+
+    def has_ext_modules(self):
+        return True
+
+
 class PlatformWheel(bdist_wheel):
     def finalize_options(self):
         super().finalize_options()
@@ -92,6 +101,7 @@ class PlatformWheel(bdist_wheel):
 
 
 setup(
+    distclass=BinaryDistribution,
     version=read_version(),
     cmdclass={"build_py": BuildPyWithNative, "bdist_wheel": PlatformWheel},
 )
