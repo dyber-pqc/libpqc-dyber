@@ -14,7 +14,8 @@
  *
  * Secret key layout (64 bytes):
  *   [0..15]  I (tree identifier)
- *   [16..47] SEED (master seed)
+ *   [16..47] SEED (the LM-OTS private keys and randomizers are derived
+ *            from it as in RFC 8554 Appendix A; see lmots.c)
  *   [48..51] q (current leaf index, big-endian u32)
  *   [52..55] LMS type (big-endian u32)
  *   [56..59] LMOTS type (big-endian u32)
@@ -91,10 +92,14 @@ static pqc_status_t lms_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
 /* Stateful signing                                                     */
 /* ------------------------------------------------------------------ */
 
-static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
-                                             const uint8_t *msg, size_t msglen,
-                                             uint8_t *sk, int h,
-                                             uint32_t expected_lms_type)
+/*
+ * Not static: tests/kat/test_kat_lms_rfc8554.c signs with h = 5 to
+ * reproduce the RFC 8554 Test Case 2 second-level signature.
+ */
+pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
+                                    const uint8_t *msg, size_t msglen,
+                                    uint8_t *sk, int h,
+                                    uint32_t expected_lms_type)
 {
     const uint8_t *I = sk;
     const uint8_t *seed = sk + 16;
@@ -124,25 +129,12 @@ static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
     lms_store_u32(sig + pos, q);
     pos += 4;
 
-    /* LM-OTS signature (4 + N + P*N bytes) */
-    {
-        uint8_t leaf_seed[N];
-        uint8_t buf[4];
-        pqc_sha256_ctx ctx;
-
-        /* Derive per-leaf seed */
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, I, PQC_LMS_I_LEN);
-        lms_store_u32(buf, q);
-        pqc_sha256_update(&ctx, buf, 4);
-        pqc_sha256_update(&ctx, seed, N);
-        pqc_sha256_final(&ctx, leaf_seed);
-
-        lmots_sign(sig + pos, msg, msglen, I, q, leaf_seed);
-        pos += PQC_LMOTS_SIGBYTES;
-
-        pqc_memzero(leaf_seed, N);
-    }
+    /*
+     * LM-OTS signature (4 + N + P*N bytes) with leaf q's private key,
+     * derived from SEED as in RFC 8554 Appendix A.
+     */
+    lmots_sign(sig + pos, msg, msglen, I, q, seed);
+    pos += PQC_LMOTS_SIGBYTES;
 
     /* LMS type (4 bytes) */
     lms_store_u32(sig + pos, lms_type);

@@ -39,6 +39,11 @@ static inline uint32_t lms_load_u32(const uint8_t *src) {
 /* LM-OTS (lmots.c)                                                     */
 /* ------------------------------------------------------------------ */
 
+/*
+ * seed is the LMS tree's SEED: leaf q's private key is
+ * x_q[i] = H(I || u32str(q) || u16str(i) || u8str(0xff) || SEED)
+ * (RFC 8554 Appendix A).
+ */
 void lmots_keygen(uint8_t *pk, const uint8_t *I, uint32_t q,
                   const uint8_t *seed);
 void lmots_sign(uint8_t *sig, const uint8_t *msg, size_t msglen,
@@ -75,6 +80,17 @@ int hss_compute_root(uint8_t *root, const uint8_t *I,
  * The registered parameter sets call it with their own height; the
  * RFC 8554 known-answer test calls it with h = 5.
  */
+/*
+ * Stateful signing for a tree of height h whose secret key must carry LMS
+ * typecode expected_lms_type; advances q in sk. The registered parameter
+ * sets call it with their own height; the RFC 8554 known-answer test
+ * calls it with h = 5.
+ */
+pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
+                                    const uint8_t *msg, size_t msglen,
+                                    uint8_t *sk, int h,
+                                    uint32_t expected_lms_type);
+
 pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
                              const uint8_t *sig, size_t siglen,
                              const uint8_t *pk, int h,
