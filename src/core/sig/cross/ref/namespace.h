@@ -1,0 +1,30 @@
+/* libpqc-dyber: per-parameter-set prefixes for the vendored CROSS symbols. */
+#ifndef PQC_CROSS_NAMESPACE_H
+#define PQC_CROSS_NAMESPACE_H
+#define CROSS_NS_(p, x) pqc_cross_##p##_##x
+#define CROSS_NS2_(p, x) CROSS_NS_(p, x)
+#define CROSS_NS(x) CROSS_NS2_(CROSS_PARAMSET, x)
+#define CROSS_keygen CROSS_NS(CROSS_keygen)
+#define CROSS_sign CROSS_NS(CROSS_sign)
+#define CROSS_verify CROSS_NS(CROSS_verify)
+#define expand_digest_to_fixed_weight CROSS_NS(expand_digest_to_fixed_weight)
+#define gen_seed_tree CROSS_NS(gen_seed_tree)
+#define pack_fp_syn CROSS_NS(pack_fp_syn)
+#define pack_fp_vec CROSS_NS(pack_fp_vec)
+#define pack_fz_rsdp_g_vec CROSS_NS(pack_fz_rsdp_g_vec)
+#define pack_fz_vec CROSS_NS(pack_fz_vec)
+#define psalt CROSS_NS(psalt)
+#define pseed CROSS_NS(pseed)
+#define ptree CROSS_NS(ptree)
+#define rebuild_leaves CROSS_NS(rebuild_leaves)
+#define rebuild_tree CROSS_NS(rebuild_tree)
+#define recompute_root CROSS_NS(recompute_root)
+#define seed_leaves CROSS_NS(seed_leaves)
+#define seed_path CROSS_NS(seed_path)
+#define tree_proof CROSS_NS(tree_proof)
+#define tree_root CROSS_NS(tree_root)
+#define unpack_fp_syn CROSS_NS(unpack_fp_syn)
+#define unpack_fp_vec CROSS_NS(unpack_fp_vec)
+#define unpack_fz_rsdp_g_vec CROSS_NS(unpack_fz_rsdp_g_vec)
+#define unpack_fz_vec CROSS_NS(unpack_fz_vec)
+#endif

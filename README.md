@@ -112,7 +112,7 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 | **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
 | **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate. Experimental: does not work yet, hidden by default |
 | **SNOVA** | NIST Round 2 | 1, 3, 5 | Non-commutative ring UOV | Candidate. Experimental: does not work yet, hidden by default |
-| **CROSS** | NIST Round 2 | 1, 3, 5 | Restricted Syndrome Decoding | Candidate. Experimental: does not work yet, hidden by default |
+| **CROSS** | CROSS v2.2 (NIST Round 2) | 1, 3, 5 | Restricted Syndrome Decoding | Candidate |
 | **LMS** | RFC 8554 | — | Hash-based (stateful) | Standardized |
 | **XMSS** | RFC 8391 | — | Hash-based (stateful) | Standardized |
 
@@ -920,8 +920,10 @@ What CI checks today:
   through the pure external interface with context strings (210 and 344
   tests; SLH-DSA verification for the 128-bit parameter sets only, to
   keep the repository small)
-- BIKE against all 300 official round 4 known-answer vectors
-  (`tests/kat/`)
+- BIKE against all 300 official round 4 known-answer vectors, HQC
+  against all 300 official v5.1 vectors, and CROSS against all 600
+  official v2.2 vectors (six parameter sets), by regenerating the
+  response files with NIST's DRBG (`tests/kat/`)
 - Published test vectors for the hash layer (FIPS 180-4, FIPS 202,
   RFC 4231) and the classical primitives in the hybrids (RFC 7748,
   RFC 8032, RFC 6979, NIST CAVP)

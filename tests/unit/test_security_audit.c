@@ -23,7 +23,6 @@
 #include "core/sig/xmss/xmss.h"
 #include "core/sig/xmss/xmss_params.h"
 #include "core/sig/snova/snova_params.h"
-#include "core/sig/cross/cross_params.h"
 #ifdef PQC_TEST_SLHDSA_INTERNALS
 #include "core/sig/slhdsa/slhdsa.h"
 #endif
@@ -840,9 +839,6 @@ static void test_experimental_gate(void)
 #endif
 #ifdef PQC_ENABLE_SIG_SNOVA
         "SNOVA-24-5-4",
-#endif
-#ifdef PQC_ENABLE_SIG_CROSS
-        "CROSS-RSDP-128-fast",
 #endif
         NULL
     };
