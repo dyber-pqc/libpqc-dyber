@@ -81,3 +81,6 @@ build-asan/
 # Local agent/editor settings (machine-specific paths, not for VCS)
 .claude/settings.local.json
 .claude/
+
+# Vendored by vendor_libpqc.py for cargo package
+bindings/rust/libpqc/

@@ -4,10 +4,16 @@
 //
 // Integration tests for the Signature wrapper.
 
-use pqc_dyber::{init, cleanup, Sig};
+use pqc_dyber::{init, Sig};
 
+// Tests run on parallel threads and share the library's global
+// registry, so it is initialised once and never torn down here: a
+// cleanup() in one test would empty the registry under another.
 fn setup() {
-    let _ = init();
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let _ = init();
+    });
 }
 
 #[test]
@@ -27,7 +33,6 @@ fn test_sig_mldsa65_roundtrip() {
 
     sig.verify(message, &signature, &pk).expect("verify failed");
 
-    cleanup();
 }
 
 #[test]
@@ -42,7 +47,6 @@ fn test_sig_mldsa44_roundtrip() {
 
     sig.verify(message, &signature, &pk).expect("verify failed");
 
-    cleanup();
 }
 
 #[test]
@@ -57,7 +61,6 @@ fn test_sig_mldsa87_roundtrip() {
 
     sig.verify(message, &signature, &pk).expect("verify failed");
 
-    cleanup();
 }
 
 #[test]
@@ -72,7 +75,6 @@ fn test_sig_verify_wrong_message() {
     let result = sig.verify(b"wrong message", &signature, &pk);
     assert!(result.is_err(), "verification should fail with wrong message");
 
-    cleanup();
 }
 
 #[test]
@@ -80,7 +82,6 @@ fn test_sig_unsupported_algorithm() {
     setup();
     let result = Sig::new("NONEXISTENT-SIG");
     assert!(result.is_err());
-    cleanup();
 }
 
 #[test]
@@ -93,7 +94,6 @@ fn test_sig_wrong_key_size() {
     let result = sig.sign(b"test", &bad_sk);
     assert!(result.is_err());
 
-    cleanup();
 }
 
 #[test]
@@ -103,7 +103,6 @@ fn test_sig_is_stateful() {
     let sig = Sig::new("ML-DSA-65").expect("ML-DSA-65");
     assert!(!sig.is_stateful(), "ML-DSA-65 should not be stateful");
 
-    cleanup();
 }
 
 #[test]
@@ -118,5 +117,4 @@ fn test_sig_algorithm_enumeration() {
         assert!(name.is_some(), "algorithm index {} should have a name", i);
     }
 
-    cleanup();
 }

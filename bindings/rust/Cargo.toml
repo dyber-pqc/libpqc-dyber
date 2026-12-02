@@ -4,11 +4,15 @@
 
 [package]
 name = "pqc-dyber"
-version = "0.1.0"
+version = "0.3.2"
 edition = "2021"
 authors = ["Dyber, Inc."]
 license = "Apache-2.0 OR MIT"
-description = "Rust bindings for the libpqc-dyber post-quantum cryptography library"
+description = "Rust bindings for libpqc-dyber, a post-quantum cryptography library (ML-KEM, ML-DSA, SLH-DSA, HQC, LMS, XMSS)"
+readme = "README.md"
+homepage = "https://github.com/dyber-pqc/libpqc-dyber"
+# The C library is vendored into libpqc/ by vendor_libpqc.py before packaging.
+include = ["src/**", "tests/**", "build.rs", "Cargo.toml", "README.md", "libpqc/**"]
 repository = "https://github.com/dyber-pqc/libpqc-dyber"
 keywords = ["post-quantum", "cryptography", "kem", "signature", "pqc"]
 categories = ["cryptography", "api-bindings"]
