@@ -676,15 +676,16 @@ int main(int argc, char **argv)
     /*
      * Every encode and decode of an SLH-DSA key regenerates PK.root, which
      * for the "s" sets is a 2^8- or 2^9-leaf tree. The round trip makes a
-     * few dozen such calls, so of the "s" sets only SHA2-128s (the RFC 9909
-     * example) runs unless PQC_TEST_ALL_SLHDSA is set; the encoding is the
-     * same for all twelve.
+     * dozen such calls (over 20 minutes under MemorySanitizer for
+     * SHA2-128s alone), so the "s" sets run only if PQC_TEST_ALL_SLHDSA is
+     * set. The encoding is the same for all twelve, and the RFC 9909
+     * example above already decodes and re-encodes an SHA2-128s key.
      */
     for (i = 0; i < sizeof all_algs / sizeof all_algs[0]; i++) {
         const char *alg = all_algs[i];
         size_t n = strlen(alg);
         if (strncmp(alg, "SLH-DSA", 7) == 0 && alg[n - 1] == 's' &&
-            strcmp(alg, "SLH-DSA-SHA2-128s") != 0 && !getenv("PQC_TEST_ALL_SLHDSA"))
+            !getenv("PQC_TEST_ALL_SLHDSA"))
             continue;
         round_trip(alg);
     }
