@@ -28,26 +28,40 @@ if ! command -v "$PQC_CLI" &>/dev/null; then
 fi
 
 # Get algorithm lists
-KEM_ALGORITHMS=$("$PQC_CLI" list --kem 2>/dev/null || true)
-SIG_ALGORITHMS=$("$PQC_CLI" list --sig 2>/dev/null || true)
+KEM_ALGORITHMS=$("$PQC_CLI" algorithms --kem)
+SIG_ALGORITHMS=$("$PQC_CLI" algorithms --sig)
 
 time_ms() {
     local start end
     start=$(date +%s%N 2>/dev/null || python3 -c 'import time; print(int(time.time()*1e9))')
-    "$@" >/dev/null 2>&1
+    if ! "$@" >/dev/null 2>"$TMPDIR_BENCH/err"; then
+        echo "Error: $* failed: $(cat "$TMPDIR_BENCH/err")" >&2
+        exit 1
+    fi
     end=$(date +%s%N 2>/dev/null || python3 -c 'import time; print(int(time.time()*1e9))')
     echo "scale=6; ($end - $start) / 1000000" | bc
+}
+
+# Some listed parameter sets cannot generate keys in this build (keygen
+# reports "operation not supported"); note and skip those.
+can_keygen() {
+    if ! "$PQC_CLI" keygen "$1" --pk "$TMPDIR_BENCH/pk.bin" \
+            --sk "$TMPDIR_BENCH/sk.bin" >/dev/null 2>"$TMPDIR_BENCH/err"; then
+        echo "# $1: skipped: $(cat "$TMPDIR_BENCH/err")" >&2
+        return 1
+    fi
 }
 
 # KEM benchmarks
 if [ -n "$KEM_ALGORITHMS" ]; then
     while IFS= read -r alg; do
         [ -z "$alg" ] && continue
+        can_keygen "$alg" || continue
 
         # Keygen
         total=0
         for ((i = 0; i < ITERATIONS; i++)); do
-            ms=$(time_ms "$PQC_CLI" kem keygen --algorithm "$alg" \
+            ms=$(time_ms "$PQC_CLI" keygen "$alg" \
                 --pk "$TMPDIR_BENCH/pk.bin" --sk "$TMPDIR_BENCH/sk.bin")
             total=$(echo "$total + $ms" | bc)
         done
@@ -57,7 +71,7 @@ if [ -n "$KEM_ALGORITHMS" ]; then
         # Encaps (use last generated keypair)
         total=0
         for ((i = 0; i < ITERATIONS; i++)); do
-            ms=$(time_ms "$PQC_CLI" kem encaps --algorithm "$alg" \
+            ms=$(time_ms "$PQC_CLI" encaps "$alg" \
                 --pk "$TMPDIR_BENCH/pk.bin" \
                 --ct "$TMPDIR_BENCH/ct.bin" --ss "$TMPDIR_BENCH/ss.bin")
             total=$(echo "$total + $ms" | bc)
@@ -68,7 +82,7 @@ if [ -n "$KEM_ALGORITHMS" ]; then
         # Decaps
         total=0
         for ((i = 0; i < ITERATIONS; i++)); do
-            ms=$(time_ms "$PQC_CLI" kem decaps --algorithm "$alg" \
+            ms=$(time_ms "$PQC_CLI" decaps "$alg" \
                 --sk "$TMPDIR_BENCH/sk.bin" \
                 --ct "$TMPDIR_BENCH/ct.bin" --ss "$TMPDIR_BENCH/ss2.bin")
             total=$(echo "$total + $ms" | bc)
@@ -86,23 +100,24 @@ dd if=/dev/urandom of="$MSG_FILE" bs=1024 count=1 2>/dev/null
 if [ -n "$SIG_ALGORITHMS" ]; then
     while IFS= read -r alg; do
         [ -z "$alg" ] && continue
+        can_keygen "$alg" || continue
 
         # Keygen
         total=0
         for ((i = 0; i < ITERATIONS; i++)); do
-            ms=$(time_ms "$PQC_CLI" sig keygen --algorithm "$alg" \
+            ms=$(time_ms "$PQC_CLI" keygen "$alg" \
                 --pk "$TMPDIR_BENCH/pk.bin" --sk "$TMPDIR_BENCH/sk.bin")
             total=$(echo "$total + $ms" | bc)
         done
         avg=$(echo "scale=6; $total / $ITERATIONS" | bc)
         echo "shell,$alg,keygen,$ITERATIONS,$avg"
 
-        # Sign
+        # Sign (for LMS/XMSS each run advances, and rewrites, sk.bin)
         total=0
         for ((i = 0; i < ITERATIONS; i++)); do
-            ms=$(time_ms "$PQC_CLI" sig sign --algorithm "$alg" \
+            ms=$(time_ms "$PQC_CLI" sign "$alg" \
                 --sk "$TMPDIR_BENCH/sk.bin" \
-                --message "$MSG_FILE" --sig "$TMPDIR_BENCH/sig.bin")
+                --msg "$MSG_FILE" --sig "$TMPDIR_BENCH/sig.bin")
             total=$(echo "$total + $ms" | bc)
         done
         avg=$(echo "scale=6; $total / $ITERATIONS" | bc)
@@ -111,9 +126,9 @@ if [ -n "$SIG_ALGORITHMS" ]; then
         # Verify
         total=0
         for ((i = 0; i < ITERATIONS; i++)); do
-            ms=$(time_ms "$PQC_CLI" sig verify --algorithm "$alg" \
+            ms=$(time_ms "$PQC_CLI" verify "$alg" \
                 --pk "$TMPDIR_BENCH/pk.bin" \
-                --message "$MSG_FILE" --sig "$TMPDIR_BENCH/sig.bin")
+                --msg "$MSG_FILE" --sig "$TMPDIR_BENCH/sig.bin")
             total=$(echo "$total + $ms" | bc)
         done
         avg=$(echo "scale=6; $total / $ITERATIONS" | bc)

@@ -13,9 +13,9 @@ const { performance } = require("perf_hooks");
 
 let pqc;
 try {
-    pqc = require("pqc-dyber");
+    pqc = require("..");
 } catch (e) {
-    console.error("Error: pqc-dyber module not found. Install it first.");
+    console.error("Error: @dyber/pqc is not built; run npm install in bindings/javascript.");
     process.exit(1);
 }
 
@@ -136,15 +136,19 @@ function main() {
 
         // Sign
         const { publicKey, secretKey } = sig.keygen();
+        // Stateful schemes advance secretKey in place on every signature.
+        const signOnce = () => (sig.isStateful
+            ? sig.signStateful(msg, secretKey)
+            : sig.sign(msg, secretKey));
         for (let i = 0; i < iters; i++) {
             const t0 = performance.now();
-            sig.sign(msg, secretKey);
+            signOnce();
             samples[i] = performance.now() - t0;
         }
         csvRow(name, "sign(1KB)", iters, computeStats(samples), pkSize, skSize);
 
         // Verify
-        const signature = sig.sign(msg, secretKey);
+        const signature = signOnce();
         for (let i = 0; i < iters; i++) {
             const t0 = performance.now();
             sig.verify(msg, signature, publicKey);

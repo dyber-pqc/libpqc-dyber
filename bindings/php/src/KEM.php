@@ -11,45 +11,51 @@ declare(strict_types=1);
 
 namespace Dyber\PQC;
 
-use RuntimeException;
-
 final class KEM
 {
-    /** @var \FFI\CData */
-    private $handle;
+    /** @var \FFI\CData|null */
+    private $handle = null;
     private string $algorithm;
 
     /**
      * Create a KEM context for the specified algorithm.
      *
      * @param string $algorithm Algorithm name, e.g. "ML-KEM-768"
-     * @throws RuntimeException if the algorithm is not supported
+     * @throws PQCException if the algorithm is not supported
      */
     public function __construct(string $algorithm)
     {
         $this->algorithm = $algorithm;
-        $ffi = PQC::ffi();
-        $this->handle = $ffi->pqc_kem_new($algorithm);
-        if (\FFI::isNull($this->handle)) {
-            throw new RuntimeException("Unsupported KEM algorithm: {$algorithm}");
+        $handle = PQC::ffi()->pqc_kem_new($algorithm);
+        if ($handle === null || \FFI::isNull($handle)) {
+            throw new PQCException("Unsupported KEM algorithm: {$algorithm}", PQC::ERROR_NOT_SUPPORTED);
         }
+        $this->handle = $handle;
     }
 
     public function __destruct()
     {
-        if (isset($this->handle) && !$this->freed) {
+        $this->free();
+    }
+
+    /**
+     * Release the native context now instead of at destruction.
+     */
+    public function free(): void
+    {
+        if ($this->handle !== null) {
             PQC::ffi()->pqc_kem_free($this->handle);
+            $this->handle = null;
         }
     }
 
-    private bool $freed = false;
-
-    public function free(): void
+    /** @return \FFI\CData */
+    private function handle()
     {
-        if (!$this->freed) {
-            PQC::ffi()->pqc_kem_free($this->handle);
-            $this->freed = true;
+        if ($this->handle === null) {
+            throw new PQCException('KEM context has been freed', PQC::ERROR_INVALID_ARGUMENT);
         }
+        return $this->handle;
     }
 
     public function algorithm(): string
@@ -59,22 +65,27 @@ final class KEM
 
     public function publicKeySize(): int
     {
-        return PQC::ffi()->pqc_kem_public_key_size($this->handle);
+        return PQC::ffi()->pqc_kem_public_key_size($this->handle());
     }
 
     public function secretKeySize(): int
     {
-        return PQC::ffi()->pqc_kem_secret_key_size($this->handle);
+        return PQC::ffi()->pqc_kem_secret_key_size($this->handle());
     }
 
     public function ciphertextSize(): int
     {
-        return PQC::ffi()->pqc_kem_ciphertext_size($this->handle);
+        return PQC::ffi()->pqc_kem_ciphertext_size($this->handle());
     }
 
     public function sharedSecretSize(): int
     {
-        return PQC::ffi()->pqc_kem_shared_secret_size($this->handle);
+        return PQC::ffi()->pqc_kem_shared_secret_size($this->handle());
+    }
+
+    public function securityLevel(): int
+    {
+        return PQC::ffi()->pqc_kem_security_level($this->handle());
     }
 
     /**
@@ -91,10 +102,7 @@ final class KEM
         $pk = $ffi->new("uint8_t[{$pkSize}]");
         $sk = $ffi->new("uint8_t[{$skSize}]");
 
-        $rc = $ffi->pqc_kem_keygen($this->handle, $pk, $sk);
-        if ($rc !== 0) {
-            throw new RuntimeException("KEM keygen failed: " . $ffi->pqc_status_string($rc));
-        }
+        PQC::check($ffi->pqc_kem_keygen($this->handle(), $pk, $sk), 'KEM keygen');
 
         return [
             'publicKey' => \FFI::string($pk, $pkSize),
@@ -105,7 +113,6 @@ final class KEM
     /**
      * Encapsulate: generate shared secret and ciphertext from a public key.
      *
-     * @param string $publicKey
      * @return array{ciphertext: string, sharedSecret: string}
      */
     public function encaps(string $publicKey): array
@@ -113,17 +120,12 @@ final class KEM
         $ffi = PQC::ffi();
         $ctSize = $this->ciphertextSize();
         $ssSize = $this->sharedSecretSize();
+        PQC::checkLength('public key', $publicKey, $this->publicKeySize());
 
         $ct = $ffi->new("uint8_t[{$ctSize}]");
         $ss = $ffi->new("uint8_t[{$ssSize}]");
 
-        $pkBuf = $ffi->new("uint8_t[" . strlen($publicKey) . "]");
-        \FFI::memcpy($pkBuf, $publicKey, strlen($publicKey));
-
-        $rc = $ffi->pqc_kem_encaps($this->handle, $ct, $ss, $pkBuf);
-        if ($rc !== 0) {
-            throw new RuntimeException("KEM encaps failed: " . $ffi->pqc_status_string($rc));
-        }
+        PQC::check($ffi->pqc_kem_encaps($this->handle(), $ct, $ss, PQC::buffer($publicKey)), 'KEM encaps');
 
         return [
             'ciphertext' => \FFI::string($ct, $ctSize),
@@ -134,27 +136,19 @@ final class KEM
     /**
      * Decapsulate: recover shared secret from ciphertext using secret key.
      *
-     * @param string $ciphertext
-     * @param string $secretKey
      * @return string The shared secret
      */
     public function decaps(string $ciphertext, string $secretKey): string
     {
         $ffi = PQC::ffi();
         $ssSize = $this->sharedSecretSize();
+        PQC::checkLength('ciphertext', $ciphertext, $this->ciphertextSize());
+        PQC::checkLength('secret key', $secretKey, $this->secretKeySize());
 
         $ss = $ffi->new("uint8_t[{$ssSize}]");
 
-        $ctBuf = $ffi->new("uint8_t[" . strlen($ciphertext) . "]");
-        \FFI::memcpy($ctBuf, $ciphertext, strlen($ciphertext));
-
-        $skBuf = $ffi->new("uint8_t[" . strlen($secretKey) . "]");
-        \FFI::memcpy($skBuf, $secretKey, strlen($secretKey));
-
-        $rc = $ffi->pqc_kem_decaps($this->handle, $ss, $ctBuf, $skBuf);
-        if ($rc !== 0) {
-            throw new RuntimeException("KEM decaps failed: " . $ffi->pqc_status_string($rc));
-        }
+        PQC::check($ffi->pqc_kem_decaps($this->handle(), $ss, PQC::buffer($ciphertext),
+            PQC::buffer($secretKey)), 'KEM decaps');
 
         return \FFI::string($ss, $ssSize);
     }

@@ -31,6 +31,7 @@ except PackageNotFoundError:  # running from a source tree
     __version__ = "0.0.0+source"
 
 from .algorithms import (
+    init,
     kem_algorithms,
     kem_is_enabled,
     sig_algorithms,
@@ -52,6 +53,7 @@ __all__ = [
     # Version
     "__version__",
     "version",
+    "init",
     # Core classes
     "KEM",
     "Signature",

@@ -12,7 +12,10 @@ class PqcBindings {
   final DynamicLibrary _lib;
 
   PqcBindings._(this._lib) {
-    _pqcInit();
+    final rc = _pqcInit();
+    if (rc != 0) {
+      throw StateError('pqc_init failed: ${statusString(rc)}');
+    }
   }
 
   /// Get the singleton instance.
@@ -21,10 +24,30 @@ class PqcBindings {
     return _instance!;
   }
 
+  /// Opens libpqc. `PQC_LIB_PATH` (a full path to the shared library)
+  /// takes precedence over the platform's normal library search.
   static DynamicLibrary _openLibrary() {
-    if (Platform.isWindows) return DynamicLibrary.open('pqc.dll');
-    if (Platform.isMacOS) return DynamicLibrary.open('libpqc.dylib');
-    return DynamicLibrary.open('libpqc.so');
+    final override = Platform.environment['PQC_LIB_PATH'];
+    if (override != null && override.isNotEmpty) {
+      return DynamicLibrary.open(override);
+    }
+    final List<String> names;
+    if (Platform.isWindows) {
+      names = ['pqc.dll'];
+    } else if (Platform.isMacOS) {
+      names = ['libpqc.dylib', 'libpqc.0.dylib'];
+    } else {
+      names = ['libpqc.so', 'libpqc.so.0'];
+    }
+    ArgumentError? last;
+    for (final n in names) {
+      try {
+        return DynamicLibrary.open(n);
+      } on ArgumentError catch (e) {
+        last = e;
+      }
+    }
+    throw last!;
   }
 
   // Version
@@ -33,6 +56,9 @@ class PqcBindings {
 
   // Init / cleanup
   late final _pqcInit = _lib.lookupFunction<Int32 Function(), int Function()>('pqc_init');
+
+  /// Calls pqc_init() again (it is idempotent) and returns its status (0 = OK).
+  int init() => _pqcInit();
   late final _pqcCleanup = _lib.lookupFunction<Void Function(), void Function()>('pqc_cleanup');
   void cleanup() => _pqcCleanup();
 
@@ -67,10 +93,10 @@ class PqcBindings {
   // KEM context
   late final kemNew = _lib.lookupFunction<Pointer Function(Pointer<Utf8>), Pointer Function(Pointer<Utf8>)>('pqc_kem_new');
   late final kemFree = _lib.lookupFunction<Void Function(Pointer), void Function(Pointer)>('pqc_kem_free');
-  late final kemPublicKeySize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_kem_public_key_size');
-  late final kemSecretKeySize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_kem_secret_key_size');
-  late final kemCiphertextSize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_kem_ciphertext_size');
-  late final kemSharedSecretSize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_kem_shared_secret_size');
+  late final kemPublicKeySize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_kem_public_key_size');
+  late final kemSecretKeySize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_kem_secret_key_size');
+  late final kemCiphertextSize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_kem_ciphertext_size');
+  late final kemSharedSecretSize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_kem_shared_secret_size');
   late final kemSecurityLevel = _lib.lookupFunction<Int32 Function(Pointer), int Function(Pointer)>('pqc_kem_security_level');
   late final kemKeygen = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, Pointer<Uint8>)>('pqc_kem_keygen');
   late final kemEncaps = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>)>('pqc_kem_encaps');
@@ -79,12 +105,13 @@ class PqcBindings {
   // Sig context
   late final sigNew = _lib.lookupFunction<Pointer Function(Pointer<Utf8>), Pointer Function(Pointer<Utf8>)>('pqc_sig_new');
   late final sigFree = _lib.lookupFunction<Void Function(Pointer), void Function(Pointer)>('pqc_sig_free');
-  late final sigPublicKeySize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_sig_public_key_size');
-  late final sigSecretKeySize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_sig_secret_key_size');
-  late final sigMaxSignatureSize = _lib.lookupFunction<IntPtr Function(Pointer), int Function(Pointer)>('pqc_sig_max_signature_size');
+  late final sigPublicKeySize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_sig_public_key_size');
+  late final sigSecretKeySize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_sig_secret_key_size');
+  late final sigMaxSignatureSize = _lib.lookupFunction<Size Function(Pointer), int Function(Pointer)>('pqc_sig_max_signature_size');
   late final sigSecurityLevel = _lib.lookupFunction<Int32 Function(Pointer), int Function(Pointer)>('pqc_sig_security_level');
   late final sigIsStateful = _lib.lookupFunction<Int32 Function(Pointer), int Function(Pointer)>('pqc_sig_is_stateful');
   late final sigKeygen = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, Pointer<Uint8>)>('pqc_sig_keygen');
-  late final sigSign = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Pointer<IntPtr>, Pointer<Uint8>, IntPtr, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, Pointer<IntPtr>, Pointer<Uint8>, int, Pointer<Uint8>)>('pqc_sig_sign');
-  late final sigVerify = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, IntPtr, Pointer<Uint8>, IntPtr, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, int, Pointer<Uint8>, int, Pointer<Uint8>)>('pqc_sig_verify');
+  late final sigSign = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Pointer<Size>, Pointer<Uint8>, Size, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, Pointer<Size>, Pointer<Uint8>, int, Pointer<Uint8>)>('pqc_sig_sign');
+  late final sigSignStateful = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Pointer<Size>, Pointer<Uint8>, Size, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, Pointer<Size>, Pointer<Uint8>, int, Pointer<Uint8>)>('pqc_sig_sign_stateful');
+  late final sigVerify = _lib.lookupFunction<Int32 Function(Pointer, Pointer<Uint8>, Size, Pointer<Uint8>, Size, Pointer<Uint8>), int Function(Pointer, Pointer<Uint8>, int, Pointer<Uint8>, int, Pointer<Uint8>)>('pqc_sig_verify');
 }

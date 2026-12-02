@@ -132,10 +132,47 @@ public class Signature implements AutoCloseable {
      */
     public byte[] sign(byte[] message, byte[] secretKey) throws PQCException {
         ensureOpen();
+        if (message == null) {
+            throw new PQCException(PQCException.INVALID_ARGUMENT, "message is null");
+        }
+        if (isStateful()) {
+            throw new PQCException(PQCException.NOT_SUPPORTED,
+                algorithm() + " is stateful: use signStateful(), which advances the secret key");
+        }
         if (secretKey == null || secretKey.length != secretKeySize()) {
             throw new PQCException(PQCException.INVALID_ARGUMENT, "invalid secret key length");
         }
         byte[] sig = PQC.nativeSigSign(handle, message, secretKey);
+        if (sig == null) {
+            throw new PQCException(PQCException.INTERNAL, "sign failed");
+        }
+        return sig;
+    }
+
+    /**
+     * Sign a message with a stateful scheme (LMS, XMSS).
+     *
+     * <p>The secret key holds the index of the next one-time key. On success
+     * the library advances it and the new key is written back into
+     * {@code secretKey} <em>in place</em>; persist it before releasing the
+     * signature, and never sign twice with the same key state. On failure
+     * {@code secretKey} is left unchanged. When every one-time key has been
+     * used this throws with {@link PQCException#STATE_EXHAUSTED}.
+     *
+     * @param message   the message to sign
+     * @param secretKey the signer's secret key; updated in place
+     * @return the signature bytes
+     * @throws PQCException on failure
+     */
+    public byte[] signStateful(byte[] message, byte[] secretKey) throws PQCException {
+        ensureOpen();
+        if (message == null) {
+            throw new PQCException(PQCException.INVALID_ARGUMENT, "message is null");
+        }
+        if (secretKey == null || secretKey.length != secretKeySize()) {
+            throw new PQCException(PQCException.INVALID_ARGUMENT, "invalid secret key length");
+        }
+        byte[] sig = PQC.nativeSigSignStateful(handle, message, secretKey);
         if (sig == null) {
             throw new PQCException(PQCException.INTERNAL, "sign failed");
         }
@@ -153,6 +190,9 @@ public class Signature implements AutoCloseable {
      */
     public boolean verify(byte[] message, byte[] signature, byte[] publicKey) throws PQCException {
         ensureOpen();
+        if (message == null || signature == null) {
+            throw new PQCException(PQCException.INVALID_ARGUMENT, "message or signature is null");
+        }
         if (publicKey == null || publicKey.length != publicKeySize()) {
             throw new PQCException(PQCException.INVALID_ARGUMENT, "invalid public key length");
         }

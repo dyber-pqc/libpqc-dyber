@@ -10,6 +10,12 @@
 
 declare(strict_types=1);
 
+require __DIR__ . '/../vendor/autoload.php';
+
+use Dyber\PQC\KEM;
+use Dyber\PQC\PQC;
+use Dyber\PQC\Signature;
+
 const DEFAULT_ITERATIONS = 100;
 const SLOW_ITERATIONS = 5;
 const WARMUP_ITERATIONS = 5;
@@ -61,16 +67,16 @@ function timer_ms(callable $fn): float {
 $baseIters = isset($argv[1]) ? (int)$argv[1] : DEFAULT_ITERATIONS;
 if ($baseIters <= 0) $baseIters = DEFAULT_ITERATIONS;
 
-pqc_init();
+PQC::init();
 
 echo "language,algorithm,operation,iterations,"
     . "min_ms,max_ms,mean_ms,median_ms,stddev_ms,ops_per_sec,"
     . "pk_bytes,sk_bytes\n";
 
 // KEM benchmarks
-foreach (pqc_kem_algorithm_names() as $name) {
+foreach (PQC::kemAlgorithms() as $name) {
     $iters = adjusted_iters($name, $baseIters);
-    $kem = new PqcKem($name);
+    $kem = new KEM($name);
     $pkSize = $kem->publicKeySize();
     $skSize = $kem->secretKeySize();
 
@@ -84,7 +90,7 @@ foreach (pqc_kem_algorithm_names() as $name) {
     csv_row($name, 'keygen', $iters, compute_stats($samples), $pkSize, $skSize);
 
     // Encaps
-    [$pk, $sk] = $kem->keygen();
+    ['publicKey' => $pk, 'secretKey' => $sk] = $kem->keygen();
     $samples = [];
     for ($i = 0; $i < $iters; $i++) {
         $samples[] = timer_ms(fn() => $kem->encaps($pk));
@@ -92,7 +98,7 @@ foreach (pqc_kem_algorithm_names() as $name) {
     csv_row($name, 'encaps', $iters, compute_stats($samples), $pkSize, $skSize);
 
     // Decaps
-    [$ct, $ss] = $kem->encaps($pk);
+    ['ciphertext' => $ct] = $kem->encaps($pk);
     $samples = [];
     for ($i = 0; $i < $iters; $i++) {
         $samples[] = timer_ms(fn() => $kem->decaps($ct, $sk));
@@ -106,9 +112,9 @@ foreach (pqc_kem_algorithm_names() as $name) {
 $msg = str_repeat("\x00", 1024);
 for ($i = 0; $i < 1024; $i++) $msg[$i] = chr(($i * 137 + 42) & 0xFF);
 
-foreach (pqc_sig_algorithm_names() as $name) {
+foreach (PQC::sigAlgorithms() as $name) {
     $iters = adjusted_iters($name, $baseIters);
-    $sig = new PqcSignature($name);
+    $sig = new Signature($name);
     $pkSize = $sig->publicKeySize();
     $skSize = $sig->secretKeySize();
     if ($sig->isStateful()) $iters = min($iters, SLOW_ITERATIONS);
@@ -121,15 +127,19 @@ foreach (pqc_sig_algorithm_names() as $name) {
     csv_row($name, 'keygen', $iters, compute_stats($samples), $pkSize, $skSize);
 
     // Sign
-    [$pk, $sk] = $sig->keygen();
+    // (stateful schemes advance $sk with every signature)
+    ['publicKey' => $pk, 'secretKey' => $sk] = $sig->keygen();
+    $sign = $sig->isStateful()
+        ? function () use ($sig, $msg, &$sk) { return $sig->signStateful($msg, $sk); }
+        : function () use ($sig, $msg, $sk) { return $sig->sign($msg, $sk); };
     $samples = [];
     for ($i = 0; $i < $iters; $i++) {
-        $samples[] = timer_ms(fn() => $sig->sign($msg, $sk));
+        $samples[] = timer_ms($sign);
     }
     csv_row($name, 'sign(1KB)', $iters, compute_stats($samples), $pkSize, $skSize);
 
     // Verify
-    $signature = $sig->sign($msg, $sk);
+    $signature = $sign();
     $samples = [];
     for ($i = 0; $i < $iters; $i++) {
         $samples[] = timer_ms(fn() => $sig->verify($msg, $signature, $pk));
@@ -138,5 +148,3 @@ foreach (pqc_sig_algorithm_names() as $name) {
 
     $sig->free();
 }
-
-pqc_cleanup();

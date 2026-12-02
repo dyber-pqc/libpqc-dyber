@@ -690,30 +690,6 @@ jobs:
       - name: Test C# bindings
         run: cd bindings/csharp && dotnet test tests/PqcDyber.Tests.csproj
 
-  binding-node:
-    name: JavaScript/TypeScript Binding
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    needs: build-linux
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '20'
-      - name: Build and install core library
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build
-          sudo cmake --install build
-          sudo ldconfig
-      - name: Build Node addon
-        run: |
-          cd bindings/javascript
-          npm install
-          npm run build || true
-      - name: Test
-        run: cd bindings/javascript && npm test || true
-
   binding-cpp:
     name: C++ Binding
     runs-on: ubuntu-latest

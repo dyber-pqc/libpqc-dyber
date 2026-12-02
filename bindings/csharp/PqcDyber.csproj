@@ -23,4 +23,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- The test project and the benchmark program live below this directory;
+       keep their sources (and their obj/ output) out of the library. -->
+  <ItemGroup>
+    <Compile Remove="tests/**;benchmarks/**" />
+    <None Remove="tests/**;benchmarks/**" />
+  </ItemGroup>
+
 </Project>

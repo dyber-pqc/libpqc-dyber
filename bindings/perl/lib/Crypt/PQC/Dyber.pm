@@ -39,13 +39,26 @@ Crypt::PQC::Dyber - Post-Quantum Cryptography library bindings
     my $signature = $sig->sign($message, $sk);
     my $valid = $sig->verify($message, $signature, $pk);
 
+    # Stateful signature (LMS, XMSS): $lms_sk is updated in place
+    my $lms = Crypt::PQC::Dyber::Signature->new("LMS-SHA256-H10");
+    my ($lms_pk, $lms_sk) = $lms->keygen();
+    my $lms_sig = $lms->sign_stateful($message, $lms_sk);
+
 =head1 DESCRIPTION
 
 Perl XS bindings for the libpqc-dyber post-quantum cryptography library.
 
+Every failure (an unknown or disabled algorithm, an input of the wrong
+length, a non-zero status from the C library) dies with a message; catch
+it with C<eval>.
+
 =cut
 
 sub version { _pqc_version() }
+
+sub kem_is_enabled { _pqc_kem_is_enabled($_[0]) ? 1 : 0 }
+sub sig_is_enabled { _pqc_sig_is_enabled($_[0]) ? 1 : 0 }
+sub status_string  { _pqc_status_string($_[0]) }
 
 sub kem_algorithms {
     my $count = _pqc_kem_algorithm_count();
@@ -84,6 +97,7 @@ sub public_key_size  { Crypt::PQC::Dyber::_kem_public_key_size($_[0]->{handle}) 
 sub secret_key_size  { Crypt::PQC::Dyber::_kem_secret_key_size($_[0]->{handle}) }
 sub ciphertext_size  { Crypt::PQC::Dyber::_kem_ciphertext_size($_[0]->{handle}) }
 sub shared_secret_size { Crypt::PQC::Dyber::_kem_shared_secret_size($_[0]->{handle}) }
+sub security_level   { Crypt::PQC::Dyber::_kem_security_level($_[0]->{handle}) }
 
 sub keygen {
     my $self = shift;
@@ -126,6 +140,7 @@ sub algorithm           { $_[0]->{algorithm} }
 sub public_key_size     { Crypt::PQC::Dyber::_sig_public_key_size($_[0]->{handle}) }
 sub secret_key_size     { Crypt::PQC::Dyber::_sig_secret_key_size($_[0]->{handle}) }
 sub max_signature_size  { Crypt::PQC::Dyber::_sig_max_signature_size($_[0]->{handle}) }
+sub is_stateful         { Crypt::PQC::Dyber::_sig_is_stateful($_[0]->{handle}) ? 1 : 0 }
 
 sub keygen {
     my $self = shift;
@@ -135,6 +150,15 @@ sub keygen {
 sub sign {
     my ($self, $message, $secret_key) = @_;
     return Crypt::PQC::Dyber::_sig_sign($self->{handle}, $message, $secret_key);
+}
+
+# Stateful schemes (LMS, XMSS) only. Every signature consumes a one-time
+# key, so the secret key passed in (which must be a variable) is replaced
+# with the advanced key; store it before releasing the signature.
+sub sign_stateful {
+    my $self = shift;
+    # $_[1] aliases the caller's variable, so the XS code can update it.
+    return Crypt::PQC::Dyber::_sig_sign_stateful($self->{handle}, $_[0], $_[1]);
 }
 
 sub verify {

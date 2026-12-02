@@ -5,6 +5,7 @@
 // Dart binding benchmarks for all PQC algorithms.
 // Uses Stopwatch for high-resolution timing.
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:pqc_dyber/pqc_dyber.dart';
 
@@ -37,7 +38,7 @@ Map<String, double> computeStats(List<double> samples) {
     final d = s - mean;
     variance += d * d;
   }
-  final stddev = n > 1 ? (variance / (n - 1)).sqrt() : 0.0;
+  final stddev = n > 1 ? math.sqrt(variance / (n - 1)) : 0.0;
   final opsPerSec = mean > 0 ? 1000.0 / mean : 0.0;
 
   return {
@@ -75,14 +76,14 @@ void main(List<String> args) {
     baseIters = int.tryParse(args.first) ?? defaultIterations;
   }
 
-  PqcLibrary.init();
+  final pqc = PqcBindings();
 
   print('language,algorithm,operation,iterations,'
       'min_ms,max_ms,mean_ms,median_ms,stddev_ms,ops_per_sec,'
       'pk_bytes,sk_bytes');
 
   // KEM benchmarks
-  for (final name in PqcLibrary.kemAlgorithmNames()) {
+  for (final name in pqc.kemAlgorithms()) {
     final iters = adjustedIters(name, baseIters);
     final kem = Kem(name);
     final pkSize = kem.publicKeySize;
@@ -103,16 +104,16 @@ void main(List<String> args) {
         iters, (_) => timerMs(() => kem.decaps(er.ciphertext, kp.secretKey)));
     csvRow(name, 'decaps', iters, computeStats(samples), pkSize, skSize);
 
-    kem.free();
+    kem.dispose();
   }
 
   // Signature benchmarks
   final msg = Uint8List(1024);
   for (var i = 0; i < 1024; i++) msg[i] = (i * 137 + 42) & 0xFF;
 
-  for (final name in PqcLibrary.sigAlgorithmNames()) {
+  for (final name in pqc.sigAlgorithms()) {
     var iters = adjustedIters(name, baseIters);
-    final sig = Signature(name);
+    final sig = Sig(name);
     final pkSize = sig.publicKeySize;
     final skSize = sig.secretKeySize;
     if (sig.isStateful) iters = iters < slowIterations ? iters : slowIterations;
@@ -121,31 +122,20 @@ void main(List<String> args) {
     csvRow(name, 'keygen', iters, computeStats(samples), pkSize, skSize);
 
     final kp = sig.keygen();
-    samples = List.generate(
-        iters, (_) => timerMs(() => sig.sign(msg, kp.secretKey)));
+    // Stateful schemes advance the key on every signature.
+    Uint8List doSign() => sig.isStateful
+        ? sig.signStateful(msg, kp.secretKey)
+        : sig.sign(msg, kp.secretKey);
+    samples = List.generate(iters, (_) => timerMs(() => doSign()));
     csvRow(name, 'sign(1KB)', iters, computeStats(samples), pkSize, skSize);
 
-    final signature = sig.sign(msg, kp.secretKey);
+    final signature = doSign();
     samples = List.generate(iters,
         (_) => timerMs(() => sig.verify(msg, signature, kp.publicKey)));
     csvRow(
         name, 'verify(1KB)', iters, computeStats(samples), pkSize, skSize);
 
-    sig.free();
+    sig.dispose();
   }
 
-  PqcLibrary.cleanup();
-}
-
-extension on double {
-  double sqrt() => this >= 0 ? _sqrt(this) : 0.0;
-}
-
-double _sqrt(double x) {
-  if (x <= 0) return 0.0;
-  var guess = x / 2;
-  for (var i = 0; i < 50; i++) {
-    guess = (guess + x / guess) / 2;
-  }
-  return guess;
 }

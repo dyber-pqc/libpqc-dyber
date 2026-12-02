@@ -135,6 +135,42 @@ namespace Dyber.PQC
             return rc == 0; // PQC_OK
         }
 
+        /// <summary>
+        /// Sign a message with a stateful scheme (LMS, XMSS).
+        /// </summary>
+        /// <remarks>
+        /// <paramref name="secretKey"/> is updated in place: the library
+        /// advances its one-time-signature index. Persist the updated key
+        /// before releasing the signature, and never sign twice from the
+        /// same copy of a key.
+        /// </remarks>
+        /// <param name="message">The message to sign.</param>
+        /// <param name="secretKey">The signer's secret key (modified in place).</param>
+        /// <returns>The signature byte array (trimmed to actual length).</returns>
+        /// <exception cref="InvalidOperationException">
+        /// On failure, including a non-stateful algorithm or an exhausted key.
+        /// </exception>
+        public byte[] SignStateful(byte[] message, byte[] secretKey)
+        {
+            ThrowIfDisposed();
+            if (message == null) throw new ArgumentNullException(nameof(message));
+            if (secretKey == null) throw new ArgumentNullException(nameof(secretKey));
+            if (secretKey.Length != SecretKeySize)
+                throw new ArgumentException($"Secret key must be {SecretKeySize} bytes.");
+
+            byte[] sig = new byte[MaxSignatureSize];
+            UIntPtr sigLen = (UIntPtr)sig.Length;
+            int rc = NativeMethods.pqc_sig_sign_stateful(_handle, sig, ref sigLen,
+                message, (UIntPtr)message.Length, secretKey);
+            if (rc != 0)
+                throw new InvalidOperationException($"Signature sign_stateful failed: {GetStatusString(rc)}");
+
+            int actualLen = (int)(uint)sigLen;
+            byte[] trimmed = new byte[actualLen];
+            Array.Copy(sig, trimmed, actualLen);
+            return trimmed;
+        }
+
         private static string GetStatusString(int status)
         {
             IntPtr ptr = NativeMethods.pqc_status_string(status);

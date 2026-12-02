@@ -1,160 +1,99 @@
-# ASM-Optimized Routines - Direct Usage Guide
+# Calling libpqc from assembly
 
 Copyright (c) 2024-2026 Dyber, Inc.
 SPDX-License-Identifier: Apache-2.0 OR MIT
 
-## Overview
+libpqc's public API is plain C, so assembly code can call it directly using
+the platform's C calling convention. No glue layer is needed. This directory
+contains:
 
-libpqc-dyber includes hand-optimized assembly routines for performance-critical
-inner loops of post-quantum cryptographic algorithms. These routines target
-x86-64 (with AVX2/AVX-512 extensions) and AArch64 (with NEON/SVE) platforms.
+| File | What it is |
+|------|------------|
+| `include/pqc_asm.h` | The status codes (`PQC_OK`, `PQC_ERROR_NOT_SUPPORTED`, ...) and algorithm-type values as `#define`s that a `.S` file can include. The C headers can't be included from assembly. |
+| `check_constants.c` | A compile-time check that `pqc_asm.h` matches `include/pqc/common.h`. |
+| `x86_64/pqc_test.S` | A test program for the System V AMD64 ABI (GNU as, AT&T syntax). |
+| `aarch64/pqc_test.S` | The same test program for AAPCS64. |
+| `Makefile` | Builds and runs both programs against an installed libpqc. |
 
-The recommended way to use libpqc-dyber is through the high-level C API
-(`pqc/kem.h`, `pqc/sig.h`). The library automatically dispatches to the
-best available assembly implementation at runtime. This document describes
-how to link against or call the low-level ASM routines directly, which may
-be useful for embedded systems, custom integrations, or benchmarking.
+Both test programs call the API directly from assembly and print one TAP
+line per check. They check:
 
-## Architecture Support
+- library initialisation and the version string;
+- algorithm enumeration;
+- an ML-KEM-768 round trip, including that a modified ciphertext decapsulates to a different secret;
+- ML-DSA-65 sign/verify, including that a modified message is rejected with `PQC_ERROR_VERIFICATION_FAILED`;
+- LMS-SHA256-H10: two `pqc_sig_sign_stateful` signatures that each advance the key, and `pqc_sig_sign` refusing the scheme;
+- that unknown algorithm names return `NULL`.
 
-| Platform  | ISA Extensions    | Algorithms with ASM                |
-|-----------|-------------------|------------------------------------|
-| x86-64    | AVX2              | ML-KEM (NTT), ML-DSA (NTT)        |
-| x86-64    | AVX-512           | ML-KEM (NTT), ML-DSA (NTT), SHA-3 |
-| AArch64   | NEON              | ML-KEM (NTT), ML-DSA (NTT)        |
-| AArch64   | SVE / SVE2        | ML-KEM (NTT), SHA-3               |
+They also serve as worked examples of each call.
 
-## File Layout
+## Running the tests
 
-Assembly source files are located under `src/asm/`:
+Install libpqc first (`cmake --install build`), then:
 
-```
-src/asm/
-  x86_64/
-    avx2/
-      mlkem_ntt_avx2.S        # ML-KEM NTT butterfly (AVX2)
-      mldsa_ntt_avx2.S        # ML-DSA NTT (AVX2)
-      keccak_avx2.S           # Keccak-f[1600] (AVX2)
-    avx512/
-      mlkem_ntt_avx512.S      # ML-KEM NTT butterfly (AVX-512)
-      keccak_avx512.S         # Keccak-f[1600] (AVX-512)
-  aarch64/
-    neon/
-      mlkem_ntt_neon.S         # ML-KEM NTT butterfly (NEON)
-      mldsa_ntt_neon.S         # ML-DSA NTT (NEON)
-    sve/
-      mlkem_ntt_sve.S          # ML-KEM NTT (SVE)
-      keccak_sve.S             # Keccak-f[1600] (SVE)
+```sh
+make -C bindings/asm_binding test                    # architecture from uname -m
+make -C bindings/asm_binding test CC=clang PQC_PREFIX=$HOME/.local
 ```
 
-## Runtime Dispatch
+`make test` builds the program twice and runs both builds: once linked
+against `libpqc.so` and once against `libpqc.a`. Supported targets are ELF
+targets (Linux and the BSDs) with GNU as or the LLVM integrated assembler.
+The code is position-independent: calls go through the PLT, and data is
+addressed RIP-relative on x86-64 and with `adrp`/`:lo12:` on AArch64. Both
+`.S` files also mark the stack non-executable.
 
-The library uses runtime CPU feature detection (via CPUID on x86-64 or
-auxiliary vector / HWCAP on AArch64) to select the optimal implementation.
-The dispatch layer is in `src/dispatch/dispatch.h` and is transparent to
-callers of the public API.
+To test the AArch64 program on an x86-64 host, cross-compile libpqc
+(`-DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc`, install it to a prefix), then run:
 
-If you need to force a specific implementation (e.g., for benchmarking),
-set the environment variable before calling `pqc_init()`:
-
-```
-PQC_FORCE_IMPL=avx2      # Force AVX2 on x86-64
-PQC_FORCE_IMPL=avx512    # Force AVX-512
-PQC_FORCE_IMPL=neon      # Force NEON on AArch64
-PQC_FORCE_IMPL=generic   # Force portable C (no ASM)
+```sh
+make -C bindings/asm_binding test ARCH=aarch64 CC=aarch64-linux-gnu-gcc \
+     PQC_PREFIX=/opt/a64 RUN="qemu-aarch64 -L /usr/aarch64-linux-gnu"
 ```
 
-## Calling ASM Routines Directly
+## Calling conventions in brief
 
-The ASM routines use the platform's standard C calling convention and are
-exported with C linkage. Each routine is declared in the corresponding
-internal header. For example:
+| | x86-64 System V | AArch64 (AAPCS64) |
+|---|---|---|
+| Integer and pointer arguments | `rdi, rsi, rdx, rcx, r8, r9` | `x0`–`x7` |
+| Result | `eax` for `pqc_status_t` and `int`; `rax` for `size_t` and pointers | `w0` for `pqc_status_t` and `int`; `x0` for `size_t` and pointers |
+| Callee-saved registers | `rbx, rbp, r12`–`r15` | `x19`–`x28`, `x29`, `x30` |
+| Stack | 16-byte aligned at each `call` | 16-byte aligned at all times |
 
-```c
-#include "src/core/kem/mlkem/ntt.h"
+`pqc_status_t` is a C `enum`, so it is a 32-bit `int`. Compare it with
+`cmpl` on x86-64, or `cmp w0` on AArch64. Negative codes such as
+`PQC_ERROR_VERIFICATION_FAILED` (-6) need `cmn w0, #6` on AArch64.
 
-/* Direct call to the NTT forward transform.
- * The dispatch layer normally handles this, but you can call it directly
- * after checking CPU capabilities yourself. */
-extern void pqc_mlkem_ntt_avx2(int16_t coeffs[256]);
-```
+Output lengths are passed by reference: `pqc_sig_sign` takes a `size_t *`.
+Store the buffer's capacity there before the call. The function writes the
+signature length back to the same place.
 
-**Important:** These internal symbols are NOT part of the stable public API.
-They may change between releases without notice. Always prefer the public
-`pqc_kem_*` / `pqc_sig_*` API unless you have a specific need.
+Stateful schemes (LMS, XMSS) sign only through `pqc_sig_sign_stateful`. It
+updates the secret key in place, and the caller must persist the updated
+key before releasing the signature.
 
-## Linking
+## Windows
 
-### Static Linking (Recommended for ASM Access)
+The test programs target ELF. On Windows x64 the same functions are called
+with the Microsoft x64 convention instead:
 
-```bash
-# Build the static library
-cmake -B build -DPQC_BUILD_SHARED=OFF
-cmake --build build
+- arguments in `rcx, rdx, r8, r9`, then on the stack;
+- 32 bytes of shadow space reserved by the caller;
+- `rsi` and `rdi` are callee-saved.
 
-# Link your application
-gcc -o myapp myapp.c -Iinclude -Lbuild -lpqc_static
-```
+With MSVC, write the code for MASM (`ml64`). Link against `pqc.lib`, the
+import library for `pqc.dll`, or against `pqc_static.lib` and `bcrypt.lib`.
 
-### Extracting Individual Object Files
+## What libpqc does *not* contain
 
-If you only need specific ASM routines (e.g., for a constrained environment):
+This directory used to describe hand-written AVX2, AVX-512, NEON and SVE
+kernels under `src/asm/`. It also described a `PQC_FORCE_IMPL` variable and
+a `pqc_bench` tool. None of these exist.
 
-```bash
-# Build and then extract
-cmake --build build
-ar x build/libpqc_static.a mlkem_ntt_avx2.S.o
-```
+Every algorithm in libpqc is portable C. The only `.S` file in the library,
+`src/core/common/arch/pqc_provenance.S`, contains no code. The
+`PQC_ENABLE_ASM` CMake option currently controls only that file and the
+compiler feature probes in `cmake/FindSIMD.cmake`.
 
-## Integrating into Custom Build Systems
-
-If you are not using CMake, you can assemble the `.S` files directly:
-
-### x86-64 (GCC/Clang)
-
-```bash
-gcc -c -mavx2 src/asm/x86_64/avx2/mlkem_ntt_avx2.S -o mlkem_ntt_avx2.o
-gcc -c -mavx512f src/asm/x86_64/avx512/mlkem_ntt_avx512.S -o mlkem_ntt_avx512.o
-```
-
-### AArch64 (GCC/Clang)
-
-```bash
-gcc -c -march=armv8-a+simd src/asm/aarch64/neon/mlkem_ntt_neon.S -o mlkem_ntt_neon.o
-gcc -c -march=armv8-a+sve src/asm/aarch64/sve/mlkem_ntt_sve.S -o mlkem_ntt_sve.o
-```
-
-### Windows (MSVC with MASM)
-
-The x86-64 ASM files use GAS syntax. For MSVC, use the `.asm` variants
-(automatically generated during the CMake build) or assemble with `nasm`:
-
-```bash
-nasm -f win64 src/asm/x86_64/avx2/mlkem_ntt_avx2.asm -o mlkem_ntt_avx2.obj
-```
-
-## Benchmarking
-
-Use the built-in benchmark tool to compare generic vs. ASM performance:
-
-```bash
-cmake -B build -DPQC_BUILD_BENCHMARKS=ON
-cmake --build build
-./build/bench/pqc_bench --filter="ntt"
-```
-
-To benchmark a specific implementation:
-
-```bash
-PQC_FORCE_IMPL=generic ./build/bench/pqc_bench --filter="ML-KEM-768"
-PQC_FORCE_IMPL=avx2    ./build/bench/pqc_bench --filter="ML-KEM-768"
-```
-
-## Security Considerations
-
-- ASM routines are written to be constant-time where required by the
-  algorithm specification. Do not modify the control flow.
-- The routines assume properly aligned input buffers (16-byte alignment
-  for NEON, 32-byte for AVX2, 64-byte for AVX-512). Use `pqc_malloc()`
-  or aligned allocation to ensure correct alignment.
-- Stack-allocated sensitive data is zeroized before function return.
+If optimised kernels are added later, they will be internal symbols. Assembly
+callers should keep using the public `pqc_*` API above.

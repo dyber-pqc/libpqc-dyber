@@ -1,0 +1,5 @@
+*.o
+*.so
+*.dll
+*.Rcheck/
+*.tar.gz

@@ -1,0 +1,10 @@
+# libpqc-dyber - Post-Quantum Cryptography Library
+# Copyright (c) 2024-2026 Dyber, Inc.
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# Links the installed libpqc (e.g. `cmake --install` to /usr/local). For
+# another location set PQC_CPPFLAGS="-I<prefix>/include" and
+# PQC_LIBS="-L<prefix>/lib" in the environment.
+
+PKG_CPPFLAGS = $(PQC_CPPFLAGS)
+PKG_LIBS = $(PQC_LIBS) -lpqc

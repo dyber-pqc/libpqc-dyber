@@ -10,7 +10,6 @@ package pqc
 
 /*
 #cgo LDFLAGS: -lpqc
-#cgo pkg-config: libpqc
 #include <pqc/pqc.h>
 #include <stdlib.h>
 */
@@ -62,6 +61,19 @@ func statusToError(status C.pqc_status_t) error {
 
 // Init initializes the libpqc library. Must be called before any other
 // operations.
+// emptyBuf backs the pointer passed for zero-length inputs: the C API
+// rejects a NULL message pointer even when its length is 0.
+var emptyBuf [1]byte
+
+// bytesPtr returns a C pointer to b's first byte, or to emptyBuf when b
+// is empty (indexing b[0] would panic).
+func bytesPtr(b []byte) *C.uint8_t {
+	if len(b) == 0 {
+		return (*C.uint8_t)(unsafe.Pointer(&emptyBuf[0]))
+	}
+	return (*C.uint8_t)(unsafe.Pointer(&b[0]))
+}
+
 func Init() error {
 	return statusToError(C.pqc_init())
 }

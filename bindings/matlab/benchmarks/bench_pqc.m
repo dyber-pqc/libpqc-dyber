@@ -5,76 +5,86 @@
 % MATLAB binding benchmarks for all PQC algorithms.
 % Uses tic/toc for timing with statistical reporting.
 
-function bench_pqc(base_iters)
-    if nargin < 1
+function bench_pqc(base_iters, filter)
+    % bench_pqc(iterations, filter): filter, if given, is a substring an
+    % algorithm name must contain (e.g. 'ML-KEM').
+    if nargin < 1 || isempty(base_iters)
         base_iters = 100;
     end
+    if nargin < 2
+        filter = '';
+    end
+    here = fileparts(mfilename('fullpath'));
+    addpath(fullfile(here, '..'), fullfile(here, '..', 'mex'));
 
     DEFAULT_ITERATIONS = base_iters;
     SLOW_ITERATIONS = 5;
     WARMUP_ITERATIONS = 5;
 
-    pqc_init();
+    pqc.init();
 
     fprintf('language,algorithm,operation,iterations,');
     fprintf('min_ms,max_ms,mean_ms,median_ms,stddev_ms,ops_per_sec,');
     fprintf('pk_bytes,sk_bytes\n');
 
     % KEM benchmarks
-    kem_names = pqc_kem_algorithm_names();
+    kem_names = pqc.kem_algorithms();
     for k = 1:length(kem_names)
         name = kem_names{k};
         iters = adjusted_iters(name, DEFAULT_ITERATIONS, SLOW_ITERATIONS);
-        kem = pqc_kem_new(name);
-        pk_size = pqc_kem_public_key_size(kem);
-        sk_size = pqc_kem_secret_key_size(kem);
+        if isempty(strfind(name, filter)), continue; end
+        kem = pqc.kem(name);
+        pk_size = kem.PublicKeySize;
+        sk_size = kem.SecretKeySize;
 
         % Warmup
         for w = 1:WARMUP_ITERATIONS
-            pqc_kem_keygen(kem);
+            kem.keygen();
         end
 
         % Keygen
         samples = zeros(1, iters);
         for i = 1:iters
             tic;
-            pqc_kem_keygen(kem);
+            kem.keygen();
             samples(i) = toc * 1000;
         end
         csv_row('matlab', name, 'keygen', iters, compute_stats(samples), pk_size, sk_size);
 
         % Encaps
-        [pk, sk] = pqc_kem_keygen(kem);
+        [pk, sk] = kem.keygen();
         for i = 1:iters
             tic;
-            pqc_kem_encaps(kem, pk);
+            kem.encaps(pk);
             samples(i) = toc * 1000;
         end
         csv_row('matlab', name, 'encaps', iters, compute_stats(samples), pk_size, sk_size);
 
         % Decaps
-        [ct, ss] = pqc_kem_encaps(kem, pk);
+        [ct, ss] = kem.encaps(pk);
         for i = 1:iters
             tic;
-            pqc_kem_decaps(kem, ct, sk);
+            kem.decaps(ct, sk);
             samples(i) = toc * 1000;
         end
         csv_row('matlab', name, 'decaps', iters, compute_stats(samples), pk_size, sk_size);
 
-        pqc_kem_free(kem);
+        delete(kem);
     end
 
     % Signature benchmarks
     msg = uint8(mod((0:1023) * 137 + 42, 256));
 
-    sig_names = pqc_sig_algorithm_names();
+    sig_names = pqc.sig_algorithms();
     for k = 1:length(sig_names)
         name = sig_names{k};
         iters = adjusted_iters(name, DEFAULT_ITERATIONS, SLOW_ITERATIONS);
-        sig = pqc_sig_new(name);
-        pk_size = pqc_sig_public_key_size(sig);
-        sk_size = pqc_sig_secret_key_size(sig);
-        if pqc_sig_is_stateful(sig)
+        if isempty(strfind(name, filter)), continue; end
+        sig = pqc.sig(name);
+        pk_size = sig.PublicKeySize;
+        sk_size = sig.SecretKeySize;
+        stateful = sig.IsStateful;
+        if stateful
             iters = min(iters, SLOW_ITERATIONS);
         end
 
@@ -82,38 +92,45 @@ function bench_pqc(base_iters)
         samples = zeros(1, iters);
         for i = 1:iters
             tic;
-            pqc_sig_keygen(sig);
+            sig.keygen();
             samples(i) = toc * 1000;
         end
         csv_row('matlab', name, 'keygen', iters, compute_stats(samples), pk_size, sk_size);
 
         % Sign
-        [pk, sk] = pqc_sig_keygen(sig);
+        [pk, sk] = sig.keygen();
         for i = 1:iters
             tic;
-            pqc_sig_sign(sig, msg, sk);
+            [~, sk] = sign_any(sig, stateful, msg, sk);
             samples(i) = toc * 1000;
         end
         csv_row('matlab', name, 'sign(1KB)', iters, compute_stats(samples), pk_size, sk_size);
 
         % Verify
-        signature = pqc_sig_sign(sig, msg, sk);
+        [signature, sk] = sign_any(sig, stateful, msg, sk); %#ok<ASGLU>
         for i = 1:iters
             tic;
-            pqc_sig_verify(sig, msg, signature, pk);
+            sig.verify(msg, signature, pk);
             samples(i) = toc * 1000;
         end
         csv_row('matlab', name, 'verify(1KB)', iters, compute_stats(samples), pk_size, sk_size);
 
-        pqc_sig_free(sig);
+        delete(sig);
     end
+end
 
-    pqc_cleanup();
+% Stateful schemes advance the secret key on every signature.
+function [signature, sk] = sign_any(sig, stateful, msg, sk)
+    if stateful
+        [signature, sk] = sig.sign_stateful(msg, sk);
+    else
+        signature = sig.sign(msg, sk);
+    end
 end
 
 function iters = adjusted_iters(name, base, slow_max)
-    if contains(name, 'McEliece') || contains(name, 'Frodo') || ...
-       contains(name, 'XMSS') || contains(name, 'LMS')
+    if ~isempty(strfind(name, 'McEliece')) || ~isempty(strfind(name, 'Frodo')) || ...
+       ~isempty(strfind(name, 'XMSS')) || ~isempty(strfind(name, 'LMS'))
         iters = min(base, slow_max);
     else
         iters = base;

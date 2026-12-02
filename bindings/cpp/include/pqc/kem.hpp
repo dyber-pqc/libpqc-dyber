@@ -123,6 +123,10 @@ public:
      * @throws pqc::Error on failure.
      */
     std::pair<Bytes, Bytes> encaps(const Bytes& pk) const {
+        // The C API reads exactly public_key_size() bytes.
+        if (pk.size() != public_key_size()) {
+            throw Error(PQC_ERROR_INVALID_ARGUMENT, "encaps: public key size");
+        }
         Bytes ct(ciphertext_size());
         Bytes ss(shared_secret_size());
         Error::check(
@@ -140,6 +144,13 @@ public:
      * @throws pqc::Error on failure.
      */
     Bytes decaps(const Bytes& ct, const Bytes& sk) const {
+        // The C API reads exactly ciphertext_size() / secret_key_size() bytes.
+        if (ct.size() != ciphertext_size()) {
+            throw Error(PQC_ERROR_INVALID_ARGUMENT, "decaps: ciphertext size");
+        }
+        if (sk.size() != secret_key_size()) {
+            throw Error(PQC_ERROR_INVALID_ARGUMENT, "decaps: secret key size");
+        }
         Bytes ss(shared_secret_size());
         Error::check(
             pqc_kem_decaps(ctx_, ss.data(), ct.data(), sk.data()),

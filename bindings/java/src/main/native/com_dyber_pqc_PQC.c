@@ -282,6 +282,10 @@ JNIEXPORT jobjectArray JNICALL Java_com_dyber_pqc_PQC_nativeKemEncaps(JNIEnv *en
     PQC_KEM *kem = (PQC_KEM *)(uintptr_t)handle;
 
     jsize pk_len = (*env)->GetArrayLength(env, jpk);
+    if ((size_t)pk_len != pqc_kem_public_key_size(kem)) {
+        throw_pqc_exception(env, PQC_ERROR_INVALID_ARGUMENT, "invalid public key length");
+        return NULL;
+    }
     jbyte *pk = (*env)->GetByteArrayElements(env, jpk, NULL);
     if (pk == NULL) return NULL;
 
@@ -469,7 +473,7 @@ JNIEXPORT jbyteArray JNICALL Java_com_dyber_pqc_PQC_nativeSigSign(JNIEnv *env, j
         return NULL;
     }
 
-    size_t sig_len = 0;
+    size_t sig_len = max_sig;
     pqc_status_t status = pqc_sig_sign(sig, sig_buf, &sig_len,
                                         (const uint8_t *)msg, (size_t)msg_len,
                                         (const uint8_t *)sk);
@@ -481,6 +485,59 @@ JNIEXPORT jbyteArray JNICALL Java_com_dyber_pqc_PQC_nativeSigSign(JNIEnv *env, j
         throw_pqc_exception(env, status, NULL);
         return NULL;
     }
+
+    jbyteArray result = (*env)->NewByteArray(env, (jsize)sig_len);
+    if (result != NULL) {
+        (*env)->SetByteArrayRegion(env, result, 0, (jsize)sig_len, (const jbyte *)sig_buf);
+    }
+    free(sig_buf);
+    return result;
+}
+
+/*
+ * Stateful signing (LMS, XMSS). The secret key carries the one-time-key
+ * index and is advanced by the library on every signature, so the updated
+ * key is copied back into the caller's array (mode 0 below) -- but only if
+ * signing succeeded. On failure the caller's array is left untouched.
+ */
+JNIEXPORT jbyteArray JNICALL Java_com_dyber_pqc_PQC_nativeSigSignStateful(JNIEnv *env, jclass cls, jlong handle, jbyteArray jmsg, jbyteArray jsk)
+{
+    (void)cls;
+    PQC_SIG *sig = (PQC_SIG *)(uintptr_t)handle;
+
+    jsize msg_len = (*env)->GetArrayLength(env, jmsg);
+    jsize sk_len = (*env)->GetArrayLength(env, jsk);
+    jbyte *msg = (*env)->GetByteArrayElements(env, jmsg, NULL);
+    if (msg == NULL) return NULL;
+
+    size_t max_sig = pqc_sig_max_signature_size(sig);
+    uint8_t *sig_buf = (uint8_t *)malloc(max_sig);
+    uint8_t *sk = (uint8_t *)malloc(sk_len > 0 ? (size_t)sk_len : 1);
+    if (sig_buf == NULL || sk == NULL) {
+        free(sig_buf); free(sk);
+        (*env)->ReleaseByteArrayElements(env, jmsg, msg, JNI_ABORT);
+        throw_pqc_exception(env, PQC_ERROR_ALLOC, "malloc failed");
+        return NULL;
+    }
+    (*env)->GetByteArrayRegion(env, jsk, 0, sk_len, (jbyte *)sk);
+
+    size_t sig_len = max_sig;
+    pqc_status_t status = pqc_sig_sign_stateful(sig, sig_buf, &sig_len,
+                                                 (const uint8_t *)msg, (size_t)msg_len,
+                                                 sk);
+    (*env)->ReleaseByteArrayElements(env, jmsg, msg, JNI_ABORT);
+
+    if (status != PQC_OK) {
+        pqc_memzero(sk, (size_t)sk_len);
+        free(sk); free(sig_buf);
+        throw_pqc_exception(env, status, NULL);
+        return NULL;
+    }
+
+    /* Hand the advanced key back before anything else can fail. */
+    (*env)->SetByteArrayRegion(env, jsk, 0, sk_len, (const jbyte *)sk);
+    pqc_memzero(sk, (size_t)sk_len);
+    free(sk);
 
     jbyteArray result = (*env)->NewByteArray(env, (jsize)sig_len);
     if (result != NULL) {

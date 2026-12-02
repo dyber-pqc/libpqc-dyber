@@ -171,6 +171,12 @@ namespace Dyber.PQC
         internal static extern int pqc_sig_verify(IntPtr sig, byte[] message,
             UIntPtr message_len, byte[] signature, UIntPtr signature_len, byte[] public_key);
 
+        // secret_key is read and rewritten (the one-time-signature index advances).
+        [DllImport(LibName, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int pqc_sig_sign_stateful(IntPtr sig, byte[] signature,
+            ref UIntPtr signature_len, byte[] message, UIntPtr message_len,
+            [In, Out] byte[] secret_key);
+
         // ------------------------------------------------------------------ //
         // Secure memory
         // ------------------------------------------------------------------ //

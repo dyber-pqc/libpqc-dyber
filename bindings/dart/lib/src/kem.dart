@@ -108,6 +108,9 @@ class Kem {
     if (ciphertext.length != ciphertextSize) {
       throw ArgumentError('Ciphertext must be $ciphertextSize bytes');
     }
+    if (secretKey.length != secretKeySize) {
+      throw ArgumentError('Secret key must be $secretKeySize bytes');
+    }
     final ss = malloc<Uint8>(sharedSecretSize);
     final ctPtr = malloc<Uint8>(ciphertext.length);
     ctPtr.asTypedList(ciphertext.length).setAll(0, ciphertext);
@@ -120,6 +123,7 @@ class Kem {
       }
       return Uint8List.fromList(ss.asTypedList(sharedSecretSize));
     } finally {
+      skPtr.asTypedList(secretKey.length).fillRange(0, secretKey.length, 0);
       malloc.free(ss);
       malloc.free(ctPtr);
       malloc.free(skPtr);

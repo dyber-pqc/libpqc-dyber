@@ -11,11 +11,11 @@ module PqcDyber
     # Create a KEM instance for the given algorithm.
     #
     # @param algorithm [String] e.g. "ML-KEM-768"
-    # @raise [RuntimeError] if algorithm is not supported
+    # @raise [PqcDyber::Error] if algorithm is not supported
     def initialize(algorithm)
       @algorithm = algorithm
-      @handle = PqcDyber.pqc_kem_new(algorithm)
-      raise "Unsupported KEM algorithm: #{algorithm}" if @handle.null?
+      @handle = PqcDyber.pqc_kem_new(algorithm.to_s)
+      raise Error, "Unsupported KEM algorithm: #{algorithm}" if @handle.null?
 
       ObjectSpace.define_finalizer(self, self.class._release(@handle))
     end
@@ -46,8 +46,7 @@ module PqcDyber
     def keygen
       pk = FFI::MemoryPointer.new(:uint8, public_key_size)
       sk = FFI::MemoryPointer.new(:uint8, secret_key_size)
-      rc = PqcDyber.pqc_kem_keygen(@handle, pk, sk)
-      raise "KEM keygen failed: #{PqcDyber.pqc_status_string(rc)}" unless rc == 0
+      PqcDyber._check(PqcDyber.pqc_kem_keygen(@handle, pk, sk), 'KEM keygen')
 
       { public_key: pk.read_bytes(public_key_size),
         secret_key: sk.read_bytes(secret_key_size) }
@@ -60,10 +59,10 @@ module PqcDyber
     def encaps(public_key)
       ct = FFI::MemoryPointer.new(:uint8, ciphertext_size)
       ss = FFI::MemoryPointer.new(:uint8, shared_secret_size)
-      pk_buf = FFI::MemoryPointer.from_string(public_key)
+      PqcDyber._check_length('public key', public_key, public_key_size)
+      pk_buf = PqcDyber._buffer(public_key)
 
-      rc = PqcDyber.pqc_kem_encaps(@handle, ct, ss, pk_buf)
-      raise "KEM encaps failed: #{PqcDyber.pqc_status_string(rc)}" unless rc == 0
+      PqcDyber._check(PqcDyber.pqc_kem_encaps(@handle, ct, ss, pk_buf), 'KEM encaps')
 
       { ciphertext: ct.read_bytes(ciphertext_size),
         shared_secret: ss.read_bytes(shared_secret_size) }
@@ -76,11 +75,12 @@ module PqcDyber
     # @return [String] the shared secret
     def decaps(ciphertext, secret_key)
       ss = FFI::MemoryPointer.new(:uint8, shared_secret_size)
-      ct_buf = FFI::MemoryPointer.from_string(ciphertext)
-      sk_buf = FFI::MemoryPointer.from_string(secret_key)
+      PqcDyber._check_length('ciphertext', ciphertext, ciphertext_size)
+      PqcDyber._check_length('secret key', secret_key, secret_key_size)
+      ct_buf = PqcDyber._buffer(ciphertext)
+      sk_buf = PqcDyber._buffer(secret_key)
 
-      rc = PqcDyber.pqc_kem_decaps(@handle, ss, ct_buf, sk_buf)
-      raise "KEM decaps failed: #{PqcDyber.pqc_status_string(rc)}" unless rc == 0
+      PqcDyber._check(PqcDyber.pqc_kem_decaps(@handle, ss, ct_buf, sk_buf), 'KEM decaps')
 
       ss.read_bytes(shared_secret_size)
     end

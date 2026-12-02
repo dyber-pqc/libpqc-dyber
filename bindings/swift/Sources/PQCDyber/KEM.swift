@@ -63,87 +63,57 @@ public final class KEM {
 
     /// NIST security level (1-5).
     public var securityLevel: Int {
-        Int(pqc_kem_security_level(handle))
+        Int(pqc_kem_security_level(handle).rawValue)
     }
 
     /// Generate a new keypair.
-    /// - Returns: A `KeyPair` containing the public and secret keys.
     /// - Throws: `PQCError.operationFailed` on failure.
     public func keygen() throws -> KeyPair {
         var pk = Data(count: publicKeySize)
         var sk = Data(count: secretKeySize)
-
-        let rc = pk.withUnsafeMutableBytes { pkPtr in
-            sk.withUnsafeMutableBytes { skPtr in
-                pqc_kem_keygen(handle,
-                               pkPtr.bindMemory(to: UInt8.self).baseAddress!,
-                               skPtr.bindMemory(to: UInt8.self).baseAddress!)
+        let rc = withMutableBytePointer(&pk) { pkPtr in
+            withMutableBytePointer(&sk) { skPtr in
+                pqc_kem_keygen(handle, pkPtr, skPtr)
             }
         }
-        guard rc == 0 else { throw PQCError.operationFailed(rc) }
+        try pqcCheck(rc)
         return KeyPair(publicKey: pk, secretKey: sk)
     }
 
     /// Encapsulate: generate shared secret and ciphertext from a public key.
-    /// - Parameter publicKey: The recipient's public key.
-    /// - Returns: An `EncapsResult` with ciphertext and shared secret.
-    /// - Throws: `PQCError.operationFailed` on failure.
+    /// - Throws: `PQCError.invalidLength` or `PQCError.operationFailed`.
     public func encaps(publicKey: Data) throws -> EncapsResult {
+        try pqcCheckLength(publicKey, publicKeySize, "Public key")
         var ct = Data(count: ciphertextSize)
         var ss = Data(count: sharedSecretSize)
-
-        let rc = ct.withUnsafeMutableBytes { ctPtr in
-            ss.withUnsafeMutableBytes { ssPtr in
-                publicKey.withUnsafeBytes { pkPtr in
-                    pqc_kem_encaps(handle,
-                                   ctPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                   ssPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                   pkPtr.bindMemory(to: UInt8.self).baseAddress!)
+        let rc = withMutableBytePointer(&ct) { ctPtr in
+            withMutableBytePointer(&ss) { ssPtr in
+                withBytePointer(publicKey) { pkPtr in
+                    pqc_kem_encaps(handle, ctPtr, ssPtr, pkPtr)
                 }
             }
         }
-        guard rc == 0 else { throw PQCError.operationFailed(rc) }
+        try pqcCheck(rc)
         return EncapsResult(ciphertext: ct, sharedSecret: ss)
     }
 
     /// Decapsulate: recover shared secret from ciphertext using secret key.
-    /// - Parameters:
-    ///   - ciphertext: The ciphertext from encapsulation.
-    ///   - secretKey: The recipient's secret key.
-    /// - Returns: The shared secret as `Data`.
-    /// - Throws: `PQCError.operationFailed` on failure.
+    ///
+    /// For ML-KEM a modified ciphertext is not an error: decapsulation
+    /// succeeds and returns an unrelated secret (implicit rejection).
+    /// - Throws: `PQCError.invalidLength` or `PQCError.operationFailed`.
     public func decaps(ciphertext: Data, secretKey: Data) throws -> Data {
+        try pqcCheckLength(ciphertext, ciphertextSize, "Ciphertext")
+        try pqcCheckLength(secretKey, secretKeySize, "Secret key")
         var ss = Data(count: sharedSecretSize)
-
-        let rc = ss.withUnsafeMutableBytes { ssPtr in
-            ciphertext.withUnsafeBytes { ctPtr in
-                secretKey.withUnsafeBytes { skPtr in
-                    pqc_kem_decaps(handle,
-                                   ssPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                   ctPtr.bindMemory(to: UInt8.self).baseAddress!,
-                                   skPtr.bindMemory(to: UInt8.self).baseAddress!)
+        let rc = withMutableBytePointer(&ss) { ssPtr in
+            withBytePointer(ciphertext) { ctPtr in
+                withBytePointer(secretKey) { skPtr in
+                    pqc_kem_decaps(handle, ssPtr, ctPtr, skPtr)
                 }
             }
         }
-        guard rc == 0 else { throw PQCError.operationFailed(rc) }
+        try pqcCheck(rc)
         return ss
-    }
-}
-
-/// Errors from PQC operations.
-public enum PQCError: Error, LocalizedError {
-    case unsupportedAlgorithm(String)
-    case operationFailed(Int32)
-
-    public var errorDescription: String? {
-        switch self {
-        case .unsupportedAlgorithm(let name):
-            return "Unsupported algorithm: \(name)"
-        case .operationFailed(let code):
-            if let ptr = pqc_status_string(code) {
-                return String(cString: ptr)
-            }
-            return "PQC operation failed with code \(code)"
-        }
     }
 }

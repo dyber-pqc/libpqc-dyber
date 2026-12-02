@@ -28,10 +28,10 @@ public enum PQCDyber {
         Int(pqc_version_patch())
     }
 
-    /// Initialize the library. Call once before using any other API.
+    /// Initialize the library (idempotent). Returns `true` on success.
     @discardableResult
     public static func initialize() -> Bool {
-        pqc_init() == 0
+        pqc_init() == PQC_OK
     }
 
     /// Clean up library resources.
@@ -56,4 +56,72 @@ public enum PQCDyber {
             return String(cString: ptr)
         }
     }
+}
+
+/// Errors from PQC operations.
+public enum PQCError: Error, LocalizedError, Equatable {
+    /// The name is not a built-in, enabled algorithm of the requested kind.
+    case unsupportedAlgorithm(String)
+    /// An input buffer has the wrong length for the algorithm.
+    case invalidLength(what: String, expected: Int, actual: Int)
+    /// The library returned this `pqc_status_t` code.
+    case operationFailed(Int32)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedAlgorithm(let name):
+            return "Unsupported algorithm: \(name)"
+        case .invalidLength(let what, let expected, let actual):
+            return "\(what) must be \(expected) bytes, got \(actual)"
+        case .operationFailed(let code):
+            if let ptr = pqc_status_string(pqc_status_t(rawValue: code)) {
+                return String(cString: ptr)
+            }
+            return "PQC operation failed with code \(code)"
+        }
+    }
+}
+
+/// Throws `PQCError.operationFailed` unless `rc` is `PQC_OK`.
+@inline(__always)
+func pqcCheck(_ rc: pqc_status_t) throws {
+    guard rc == PQC_OK else { throw PQCError.operationFailed(rc.rawValue) }
+}
+
+/// Throws `PQCError.invalidLength` unless `data` has `expected` bytes.
+@inline(__always)
+func pqcCheckLength(_ data: Data, _ expected: Int, _ what: String) throws {
+    guard data.count == expected else {
+        throw PQCError.invalidLength(what: what, expected: expected, actual: data.count)
+    }
+}
+
+/// Calls `body` with a pointer to `data`'s bytes. An empty `Data` has no
+/// base address, but the C API rejects NULL even for a zero length, so a
+/// pointer to a single zero byte stands in for it.
+@inline(__always)
+func withBytePointer<R>(_ data: Data, _ body: (UnsafePointer<UInt8>) throws -> R) rethrows -> R {
+    if data.isEmpty {
+        let zero: UInt8 = 0
+        return try withUnsafePointer(to: zero) { try body($0) }
+    }
+    return try data.withUnsafeBytes { raw in
+        try body(raw.bindMemory(to: UInt8.self).baseAddress!)
+    }
+}
+
+/// Mutable counterpart of `withBytePointer`; `data` must not be empty.
+@inline(__always)
+func withMutableBytePointer<R>(_ data: inout Data,
+                               _ body: (UnsafeMutablePointer<UInt8>) throws -> R) rethrows -> R {
+    precondition(!data.isEmpty)
+    return try data.withUnsafeMutableBytes { raw in
+        try body(raw.bindMemory(to: UInt8.self).baseAddress!)
+    }
+}
+
+/// Overwrites `data` with zeros.
+@inline(__always)
+func wipe(_ data: inout Data) {
+    data.resetBytes(in: 0..<data.count)
 }

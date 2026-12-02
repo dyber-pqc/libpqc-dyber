@@ -13,10 +13,21 @@
         "php": ">=7.4",
         "ext-ffi": "*"
     },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6 || ^10.5 || ^11.5"
+    },
     "autoload": {
         "psr-4": {
             "Dyber\\PQC\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Dyber\\PQC\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
     },
     "minimum-stability": "stable"
 }
