@@ -28,8 +28,10 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "pqc/common.h"
+#include "core/common/mem_internal.h"
 #include "core/sig/sig_internal.h"
 #include "core/sig/mldsa/mldsa.h"
 #include "core/sig/mldsa/mldsa_params.h"
@@ -144,6 +146,7 @@ static pqc_status_t mldsa_status(int rc)
     case MLD_ERR_RNG_FAIL:      return PQC_ERROR_RNG_FAILED;
     case MLD_ERR_INVALID_ARG:   return PQC_ERROR_INVALID_ARGUMENT;
     case MLD_ERR_OUT_OF_MEMORY: return PQC_ERROR_ALLOC;
+    case MLD_ERR_INVALID_KEY:   return PQC_ERROR_INVALID_KEY;
     /* MLD_ERR_SIGN_ATTEMPTS_EXHAUSTED: every one of the thousands of
      * rejection-sampling attempts mldsa-native allows was rejected, which
      * FIPS 204 Appendix C puts far below any practical probability. */
@@ -176,11 +179,33 @@ pqc_status_t pqc_mldsa_keygen_internal(const pqc_mldsa_params_t *params,
                                         const uint8_t seed[PQC_MLDSA_SEEDBYTES])
 {
     int rc;
+    uint8_t xi[PQC_MLDSA_SEEDBYTES];
 
     if (!params || !pk || !sk || !seed)
         return PQC_ERROR_INVALID_ARGUMENT;
 
-    MLDSA_CALL(params, rc, keypair_internal, pk, sk, seed);
+    /* Copy, so that seed may overlap pk or sk (pqc_sig_keygen_from_seed
+     * allows it). */
+    memcpy(xi, seed, sizeof xi);
+    MLDSA_CALL(params, rc, keypair_internal, pk, sk, xi);
+    pqc_memzero(xi, sizeof xi);
+    return mldsa_status(rc);
+}
+
+/*
+ * The public key belonging to an expanded secret key. mldsa-native also
+ * checks the secret key for consistency (s1 and s2 in range, t0 and tr as
+ * key generation would produce them). Used by the PKCS#8 decoder.
+ */
+pqc_status_t pqc_mldsa_pk_from_sk(const pqc_mldsa_params_t *params,
+                                   uint8_t *pk, const uint8_t *sk)
+{
+    int rc;
+
+    if (!params || !pk || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    MLDSA_CALL(params, rc, pk_from_sk, pk, sk);
     return mldsa_status(rc);
 }
 
@@ -334,6 +359,11 @@ pqc_status_t pqc_mldsa_verify_mu(const pqc_mldsa_params_t *params,
     {                                                                          \
         return pqc_mldsa_keygen(&PQC_MLDSA_##LVL, pk, sk);                     \
     }                                                                          \
+    static pqc_status_t mldsa##LVL##_keygen_seed(uint8_t *pk, uint8_t *sk,     \
+                                                 const uint8_t *seed)          \
+    {                                                                          \
+        return pqc_mldsa_keygen_internal(&PQC_MLDSA_##LVL, pk, sk, seed);      \
+    }                                                                          \
     static pqc_status_t mldsa##LVL##_sign(uint8_t *sig, size_t *siglen,        \
                                           const uint8_t *msg, size_t msglen,   \
                                           const uint8_t *sk)                   \
@@ -388,6 +418,8 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .secret_key_size    = PQC_MLDSA44_SECRETKEYBYTES,
         .max_signature_size = PQC_MLDSA44_SIGBYTES,
         .keygen             = mldsa44_keygen,
+        .seed_size          = PQC_MLDSA_SEEDBYTES,
+        .keygen_from_seed   = mldsa44_keygen_seed,
         .sign               = mldsa44_sign,
         .verify             = mldsa44_verify,
         .sign_stateful      = NULL,
@@ -403,6 +435,8 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .secret_key_size    = PQC_MLDSA65_SECRETKEYBYTES,
         .max_signature_size = PQC_MLDSA65_SIGBYTES,
         .keygen             = mldsa65_keygen,
+        .seed_size          = PQC_MLDSA_SEEDBYTES,
+        .keygen_from_seed   = mldsa65_keygen_seed,
         .sign               = mldsa65_sign,
         .verify             = mldsa65_verify,
         .sign_stateful      = NULL,
@@ -418,6 +452,8 @@ static const pqc_sig_vtable_t mldsa_vtables[] = {
         .secret_key_size    = PQC_MLDSA87_SECRETKEYBYTES,
         .max_signature_size = PQC_MLDSA87_SIGBYTES,
         .keygen             = mldsa87_keygen,
+        .seed_size          = PQC_MLDSA_SEEDBYTES,
+        .keygen_from_seed   = mldsa87_keygen_seed,
         .sign               = mldsa87_sign,
         .verify             = mldsa87_verify,
         .sign_stateful      = NULL,

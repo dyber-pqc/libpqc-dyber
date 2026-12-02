@@ -24,7 +24,7 @@ cmake --build build-fuzz --target pqc_static
 lib=$(find build-fuzz -maxdepth 2 -name 'libpqc*.a' | head -n 1)
 test -n "$lib"
 
-for fz in fuzz_sig_verify fuzz_kem; do
+for fz in fuzz_sig_verify fuzz_kem fuzz_key_decode; do
   $CC $CFLAGS -Iinclude -Ibuild-fuzz/include -c "tests/fuzz/$fz.c" -o "build-fuzz/$fz.o"
   $CXX $CXXFLAGS "build-fuzz/$fz.o" -o "$OUT/$fz" $LIB_FUZZING_ENGINE "$lib"
 done

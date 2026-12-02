@@ -23,8 +23,11 @@
  * code. The outputs are the same: both reproduce the NIST ACVP vectors.
  */
 
+#include <string.h>
+
 #include "core/kem/mlkem/mlkem.h"
 #include "core/kem/mlkem/mlkem_native_api.h"
+#include "core/common/mem_internal.h"
 #include "pqc/common.h"
 
 /* ================================================================= */
@@ -179,6 +182,100 @@ pqc_status_t pqc_mlkem_keygen_derand(const pqc_mlkem_params_t *params,
     return mlkem_status(rc);
 }
 
+/*
+ * pqc_kem_keygen_from_seed() for ML-KEM (FIPS 203 section 7.1; RFC 9935
+ * "seed" private keys): KeyGen_internal(d, z), with the seed copied first
+ * so that it may overlap pk or sk.
+ */
+pqc_status_t pqc_mlkem_keygen_internal(const pqc_mlkem_params_t *params,
+                                        uint8_t *pk,
+                                        uint8_t *sk,
+                                        const uint8_t *seed)
+{
+    uint8_t dz[PQC_MLKEM_SEEDBYTES];
+    pqc_status_t rc;
+
+    if (!params || !pk || !sk || !seed)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    memcpy(dz, seed, sizeof dz);
+    rc = pqc_mlkem_keygen_derand(params, pk, sk, dz);
+    pqc_memzero(dz, sizeof dz);
+    return rc;
+}
+
+/* ================================================================= */
+/*  Key checks, for keys read from outside (the PKCS#8 decoder)        */
+/* ================================================================= */
+
+/* FIPS 203 section 7.2 modulus check on an encapsulation key: 1 if it
+ * passes, 0 if not. */
+int pqc_mlkem_check_ek(const pqc_mlkem_params_t *params, const uint8_t *pk)
+{
+    int rc;
+
+    if (!params || !pk)
+        return 0;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_check_pk(pk);  break;
+    case 768:  rc = pqc_mlkem_native768_check_pk(pk);  break;
+    case 1024: rc = pqc_mlkem_native1024_check_pk(pk); break;
+    default:   return 0;
+    }
+    return rc == 0;
+}
+
+/* FIPS 203 section 7.3 hash check on a decapsulation key, plus the
+ * modulus check on the ek embedded in it: 1 if both pass, 0 if not. */
+int pqc_mlkem_check_dk(const pqc_mlkem_params_t *params, const uint8_t *sk)
+{
+    int rc;
+
+    if (!params || !sk)
+        return 0;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_check_sk(sk);  break;
+    case 768:  rc = pqc_mlkem_native768_check_sk(sk);  break;
+    case 1024: rc = pqc_mlkem_native1024_check_sk(sk); break;
+    default:   return 0;
+    }
+    if (rc != 0)
+        return 0;
+    return pqc_mlkem_check_ek(params, sk + params->indcpa_sk_bytes);
+}
+
+/*
+ * Pairwise consistency test on a decapsulation key: encapsulate to the ek
+ * embedded in it and decapsulate. A dk_PKE that does not belong to that ek
+ * fails to decrypt, and implicit rejection then returns a different secret.
+ * Returns 1 if the secrets agree. (RFC 9935 needs this to reject keys
+ * whose parts pass the hash check but do not belong together.)
+ */
+int pqc_mlkem_pct(const pqc_mlkem_params_t *params, const uint8_t *sk)
+{
+    static const uint8_t m[PQC_MLKEM_SYMBYTES] = {
+        0x50, 0x51, 0x43, 0x2d, 0x44, 0x59, 0x42, 0x45,  /* "PQC-DYBER PCT" */
+        0x52, 0x20, 0x50, 0x43, 0x54, 0x00, 0x00, 0x00,
+    };
+    uint8_t ct[PQC_MLKEM1024_CIPHERTEXTBYTES];
+    uint8_t ss1[PQC_MLKEM_SSBYTES], ss2[PQC_MLKEM_SSBYTES];
+    int ok = 0;
+
+    if (!params || !sk || mlkem_level(params) == 0)
+        return 0;
+
+    if (pqc_mlkem_encaps_derand(params, ct, ss1, sk + params->indcpa_sk_bytes,
+                                m) == PQC_OK &&
+        pqc_mlkem_decaps(params, ss2, ct, sk) == PQC_OK)
+        ok = memcmp(ss1, ss2, sizeof ss1) == 0;  /* the outcome is public */
+
+    pqc_memzero(ss1, sizeof ss1);
+    pqc_memzero(ss2, sizeof ss2);
+    return ok;
+}
+
 /* ================================================================= */
 /*  Encapsulation                                                      */
 /* ================================================================= */
@@ -284,6 +381,10 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
                                                  const uint8_t *sk) {          \
         return pqc_mlkem_decaps(&PARAMS, ss, ct, sk);                          \
     }                                                                          \
+    static pqc_status_t mlkem_##SUFFIX##_keygen_seed(uint8_t *pk, uint8_t *sk, \
+                                                     const uint8_t *seed) {    \
+        return pqc_mlkem_keygen_internal(&PARAMS, pk, sk, seed);               \
+    }                                                                          \
     static const pqc_kem_vtable_t mlkem_##SUFFIX##_vtable = {                  \
         .algorithm_name    = PQC_KEM_ML_KEM_##SUFFIX,                          \
         .security_level    = PQC_SECURITY_LEVEL_##LEVEL,                       \
@@ -295,6 +396,8 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
         .keygen = mlkem_##SUFFIX##_keygen,                                     \
         .encaps = mlkem_##SUFFIX##_encaps,                                     \
         .decaps = mlkem_##SUFFIX##_decaps,                                     \
+        .seed_size = PQC_MLKEM_SEEDBYTES,                                      \
+        .keygen_from_seed = mlkem_##SUFFIX##_keygen_seed,                      \
     };
 
 DEFINE_MLKEM_OPS(512,  PQC_MLKEM_512,  1)

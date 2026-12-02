@@ -138,16 +138,26 @@ static void split_digest(const uint8_t *digest,
 int pqc_slhdsa_keygen(uint8_t *pk, uint8_t *sk,
                        const slhdsa_params_t *p)
 {
+    /* Generate random seeds */
+    if (pqc_randombytes(sk, 3 * p->n) != PQC_OK)
+        return (int)PQC_ERROR_RNG_FAILED;
+
+    return pqc_slhdsa_keygen_internal(pk, sk, sk, p);
+}
+
+int pqc_slhdsa_keygen_internal(uint8_t *pk, uint8_t *sk,
+                                const uint8_t *seed,
+                                const slhdsa_params_t *p)
+{
     uint32_t n = p->n;
     uint8_t *sk_seed  = sk;
-    /* sk_prf at sk+n is set by randombytes but not used directly here */
+    /* sk_prf at sk+n is copied from the seed but not used directly here */
     uint8_t *pk_seed  = sk + 2 * n;
     uint8_t *pk_root  = sk + 3 * n;
     uint8_t addr[32];
 
-    /* Generate random seeds */
-    if (pqc_randombytes(sk, 3 * n) != PQC_OK)
-        return (int)PQC_ERROR_RNG_FAILED;
+    /* SK.seed || SK.prf || PK.seed; seed may be sk itself */
+    memmove(sk, seed, 3 * n);
 
     /* Compute PK.root: root of the top-level XMSS tree at layer d-1 */
     memset(addr, 0, 32);
@@ -375,6 +385,14 @@ static pqc_status_t slhdsa_##suffix##_keygen(uint8_t *pk, uint8_t *sk)   \
     return (pqc_status_t)pqc_slhdsa_keygen(pk, sk, params_ptr);          \
 }                                                                        \
                                                                          \
+static pqc_status_t slhdsa_##suffix##_keygen_seed(uint8_t *pk,           \
+                                                   uint8_t *sk,          \
+                                                   const uint8_t *seed)  \
+{                                                                        \
+    return (pqc_status_t)pqc_slhdsa_keygen_internal(pk, sk, seed,        \
+                                                     params_ptr);        \
+}                                                                        \
+                                                                         \
 static pqc_status_t slhdsa_##suffix##_sign(                              \
         uint8_t *sig, size_t *siglen,                                    \
         const uint8_t *msg, size_t msglen,                               \
@@ -448,6 +466,8 @@ static const pqc_sig_vtable_t slhdsa_##suffix##_vtable = {           \
     .sign_stateful = NULL,                                           \
     .sign_ctx      = slhdsa_##suffix##_sign_ctx,                     \
     .verify_ctx    = slhdsa_##suffix##_verify_ctx,                   \
+    .seed_size     = (sk_sz) / 4 * 3,                                \
+    .keygen_from_seed = slhdsa_##suffix##_keygen_seed,               \
 }
 
 /* SHA2 variants */

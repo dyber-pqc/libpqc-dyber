@@ -156,6 +156,19 @@ pqc_status_t pqc_sig_keygen(const PQC_SIG *sig, uint8_t *pk, uint8_t *sk) {
     return sig->vtable->keygen(pk, sk);
 }
 
+size_t pqc_sig_seed_size(const PQC_SIG *sig) {
+    return (sig && sig->vtable->keygen_from_seed) ? sig->vtable->seed_size : 0;
+}
+
+pqc_status_t pqc_sig_keygen_from_seed(const PQC_SIG *sig,
+                                       uint8_t *pk, uint8_t *sk,
+                                       const uint8_t *seed, size_t seed_len) {
+    if (!sig || !pk || !sk || !seed) return PQC_ERROR_INVALID_ARGUMENT;
+    if (!sig->vtable->keygen_from_seed) return PQC_ERROR_NOT_SUPPORTED;
+    if (seed_len != sig->vtable->seed_size) return PQC_ERROR_INVALID_ARGUMENT;
+    return sig->vtable->keygen_from_seed(pk, sk, seed);
+}
+
 pqc_status_t pqc_sig_sign(const PQC_SIG *sig,
                            uint8_t *signature, size_t *signature_len,
                            const uint8_t *message, size_t message_len,

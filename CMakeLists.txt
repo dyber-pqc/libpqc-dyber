@@ -83,6 +83,12 @@ set(PQC_CORE_SOURCES
     src/dispatch/dispatch.c
 )
 
+# Key encodings: SubjectPublicKeyInfo / PKCS#8 (include/pqc/encoding.h)
+list(APPEND PQC_CORE_SOURCES
+    src/core/encoding/der.c
+    src/core/encoding/key_encoding.c
+)
+
 # KEM sources
 set(PQC_KEM_SOURCES src/core/kem/kem.c)
 if(PQC_ENABLE_KEM_MLKEM)

@@ -55,6 +55,34 @@ PQC_API pqc_status_t pqc_sig_keygen(const PQC_SIG *sig,
                                      uint8_t *secret_key);
 
 /*
+ * Deterministic key generation from a seed.
+ *
+ *   ML-DSA:  the 32-byte seed xi of FIPS 204 (ML-DSA.KeyGen_internal);
+ *            RFC 9881 calls it the "seed" private-key format.
+ *   SLH-DSA: the 3n bytes SK.seed || SK.prf || PK.seed of FIPS 205
+ *            (slh_keygen_internal); n = 16, 24 or 32.
+ *
+ * pqc_sig_keygen() is equivalent to drawing seed_size random bytes and
+ * calling this function. pqc_sig_seed_size() returns the seed length, or 0
+ * if the algorithm has no defined seed format, in which case
+ * pqc_sig_keygen_from_seed() returns PQC_ERROR_NOT_SUPPORTED (always so
+ * for the stateful schemes). A seed of the wrong length is
+ * PQC_ERROR_INVALID_ARGUMENT. The seed is secret: whoever has it has the
+ * private key. Nothing is drawn from the RNG.
+ *
+ *   public_key: buffer of pqc_sig_public_key_size() bytes (output)
+ *   secret_key: buffer of pqc_sig_secret_key_size() bytes (output; the
+ *               expanded secret key)
+ */
+PQC_API size_t pqc_sig_seed_size(const PQC_SIG *sig);
+
+PQC_API pqc_status_t pqc_sig_keygen_from_seed(const PQC_SIG *sig,
+                                               uint8_t *public_key,
+                                               uint8_t *secret_key,
+                                               const uint8_t *seed,
+                                               size_t seed_len);
+
+/*
  * Sign a message.
  *   signature:     buffer of pqc_sig_max_signature_size() bytes (output)
  *   signature_len: actual signature length (output)
