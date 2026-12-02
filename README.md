@@ -19,11 +19,11 @@
 
 ---
 
-**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
+**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, the CROSS signature (a NIST round 2 candidate), the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
 
-Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
+Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, SNOVA) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
 
-**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, and HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md).
+**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md), and CROSS is the CROSS team's v2.2 reference implementation, vendored with the changes listed in [`src/core/sig/cross/README.md`](src/core/sig/cross/README.md).
 
 ---
 
@@ -71,7 +71,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 
 ## Features
 
-- **NIST standards** — ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC (selected by NIST, FIPS 207 pending) and BIKE checked against their official known-answer tests
+- **NIST standards** — ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), checked against NIST's ACVP vectors; HQC (selected by NIST, FIPS 207 pending), BIKE and CROSS checked against their official known-answer tests
 - **Every security level** — all parameter sets of each working family
 - **20 language bindings** — C, C++, C#, Go, Rust, Java, Python, JavaScript, TypeScript, PHP, Ruby, Swift, Kotlin, Scala, Dart, Perl, R, MATLAB, Shell CLI, ASM. CI builds and tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI; the others are untested
 - **Cross-platform** — Linux (x86_64, ARM64), macOS (x86_64, Apple Silicon), Windows (MSVC, MinGW) and FreeBSD, all in CI; other C11 platforms best-effort
@@ -110,7 +110,7 @@ Several other families (Classic McEliece, NTRU, NTRU Prime, FN-DSA, MAYO, UOV, S
 | **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
 | **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate. Experimental: does not work yet, hidden by default |
 | **SNOVA** | NIST Round 2 | 1, 3, 5 | Non-commutative ring UOV | Candidate. Experimental: does not work yet, hidden by default |
-| **CROSS** | NIST Round 2 | 1, 3, 5 | Restricted Syndrome Decoding | Candidate. Experimental: does not work yet, hidden by default |
+| **CROSS** | CROSS v2.2 (NIST Round 2) | 1, 3, 5 | Restricted Syndrome Decoding | Candidate |
 | **LMS** | RFC 8554 | — | Hash-based (stateful) | Standardized |
 | **XMSS** | RFC 8391 | — | Hash-based (stateful) | Standardized |
 
@@ -201,9 +201,12 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | SNOVA | 24-5-4 | 1 | 1,016 B | 48 B | 100 B |
 | SNOVA | 25-8-3 | 3 | 1,400 B | 48 B | 164 B |
 | SNOVA | 28-17-3 | 5 | 5,872 B | 64 B | 580 B |
-| CROSS | RSDP-128-fast | 1 | 77 B | 32 B | 12,912 B |
-| CROSS | RSDP-192-fast | 3 | 115 B | 48 B | 23,220 B |
-| CROSS | RSDP-256-fast | 5 | 153 B | 64 B | 37,088 B |
+| CROSS | RSDP-128-fast | 1 | 77 B | 32 B | 18,432 B |
+| CROSS | RSDP-128-small | 1 | 77 B | 32 B | 12,432 B |
+| CROSS | RSDP-192-fast | 3 | 115 B | 48 B | 41,406 B |
+| CROSS | RSDP-192-small | 3 | 115 B | 48 B | 28,391 B |
+| CROSS | RSDP-256-fast | 5 | 153 B | 64 B | 74,590 B |
+| CROSS | RSDP-256-small | 5 | 153 B | 64 B | 50,818 B |
 | LMS | SHA256-H10 | — | 56 B | 64 B | 2,644 B |
 | LMS | SHA256-H20 | — | 56 B | 64 B | 5,380 B |
 | XMSS | SHA2-10-256 | — | 68 B | 2,573 B | 2,500 B |
@@ -856,9 +859,11 @@ this for the algorithms in [`tests/ct/ct_gate.txt`](tests/ct/ct_gate.txt):
   share the signing code but take too long under Valgrind for every
   commit)
 
-The remaining families are not yet functionally correct, so a timing
-result for them would mean nothing; they are hidden unless the caller
-opts in with `pqc_set_experimental(1)`. See the Known issues in
+CROSS reproduces its official known-answer tests but is not in the gate
+yet: it has not been reviewed under ctgrind. The remaining families are
+not yet functionally correct, so a timing result for them would mean
+nothing; they are hidden unless the caller opts in with
+`pqc_set_experimental(1)`. See the Known issues in
 [CHANGELOG.md](CHANGELOG.md).
 
 A clean ctgrind run covers the code paths it exercised, in the build it
@@ -904,8 +909,10 @@ What CI checks today:
   through the pure external interface with context strings (210 and 344
   tests; SLH-DSA verification for the 128-bit parameter sets only, to
   keep the repository small)
-- BIKE against all 300 official round 4 known-answer vectors
-  (`tests/kat/`)
+- BIKE against all 300 official round 4 known-answer vectors, HQC
+  against all 300 official v5.1 vectors, and CROSS against all 600
+  official v2.2 vectors (six parameter sets), by regenerating the
+  response files with NIST's DRBG (`tests/kat/`)
 - Published test vectors for the hash layer (FIPS 180-4, FIPS 202,
   RFC 4231) and the classical primitives in the hybrids (RFC 7748,
   RFC 8032, RFC 6979, NIST CAVP)
@@ -1073,7 +1080,7 @@ libpqc-dyber/
 ### What's the difference between libpqc-dyber and liboqs?
 
 Both implement post-quantum algorithms, but libpqc-dyber:
-- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA and HQC build on the public-domain reference implementations (see Provenance above)
+- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA, HQC and CROSS build on the public-domain reference implementations (see Provenance above)
 - Uses NIST FIPS standard names (ML-KEM, ML-DSA, etc.)
 - Provides 20 language bindings (CI tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI)
 - Has zero external dependencies
@@ -1114,12 +1121,14 @@ FN-DSA key generation fails and MAYO and SNOVA signatures do not verify.
 As of 0.3.0, CI checks ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA
 (FIPS 205) against NIST's ACVP test vectors, and ML-DSA and SLH-DSA
 against OpenSSL 3.5 in both directions; BIKE reproduces its official
-round 4 known-answer tests, and as of 0.3.1 HQC reproduces the official
-HQC v5.1 known-answer tests. The hash layer and the classical hybrid
-primitives are checked against published vectors, and these algorithms
-are checked for constant-time execution (see Security). Passing NIST's
-test vectors is not the same as a CAVP or CMVP certificate: the library
-has not been through formal validation.
+round 4 known-answer tests, as of 0.3.1 HQC reproduces the official
+HQC v5.1 known-answer tests, and CROSS reproduces the official CROSS
+v2.2 known-answer tests for all six parameter sets. The hash layer and
+the classical hybrid primitives are checked against published vectors,
+and these algorithms, except CROSS, are checked for constant-time
+execution (see Security). Passing NIST's test vectors is not the same
+as a CAVP or CMVP certificate: the library has not been through formal
+validation.
 
 The remaining algorithms are incomplete; see "Known issues" in CHANGELOG.md
 for the specific list.

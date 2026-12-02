@@ -68,7 +68,7 @@ int pqc_sig_register_all(void) {
     REGISTER_EXPERIMENTAL(pqc_sig_snova_register());
 #endif
 #ifdef PQC_ENABLE_SIG_CROSS
-    REGISTER_EXPERIMENTAL(pqc_sig_cross_register());
+    pqc_sig_cross_register();
 #endif
 #ifdef PQC_ENABLE_SIG_LMS
     pqc_sig_lms_register();

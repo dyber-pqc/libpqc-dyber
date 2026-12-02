@@ -71,6 +71,17 @@ if(PQC_ENABLE_KEM_HQC)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
+# CROSS against the official CROSS v2.2 KATs (see tests/kat/test_kat_cross.c).
+if(PQC_ENABLE_SIG_CROSS)
+    add_executable(test_kat_cross kat/test_kat_cross.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_cross PRIVATE pqc_static)
+    target_include_directories(test_kat_cross PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_cross COMMAND test_kat_cross)
+    set_tests_properties(test_kat_cross PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).
 if(PQC_ENABLE_KEM_MLKEM)
     add_executable(test_kat_mlkem kat/test_kat_mlkem.c)

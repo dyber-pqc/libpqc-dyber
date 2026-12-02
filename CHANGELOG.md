@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **CROSS is replaced by the CROSS v2.2 reference implementation, and
+  works.** The code in `src/core/sig/cross` was not CROSS: its
+  signatures did not verify, even against its own public keys, which is
+  why CROSS was hidden as experimental. It is replaced by the CROSS
+  team's portable reference implementation of CROSS v2.2, the round-2
+  specification (tag v2.2 of
+  github.com/CROSS-signature/CROSS-implementation, CC0-1.0), vendored in
+  `src/core/sig/cross/ref` by `vendor_cross.py` with the changes listed
+  in `src/core/sig/cross/README.md`: SHAKE and the RNG come from the
+  library, RNG and allocation failures are reported, the per-round
+  arrays (about 1.3 MB for CROSS-RSDP-256-small) move from the stack to
+  the heap, verification no longer `assert()`s on the signature (which
+  aborted on a bad signature in builds without `NDEBUG`), and four
+  variable-length arrays become fixed-size so that MSVC builds it. All
+  six parameter sets reproduce the official known-answer tests (see
+  Added), and CROSS is no longer experimental: `pqc_sig_new()` returns
+  it without `pqc_set_experimental(1)`.
+- **CROSS keys and signatures change (breaking).** The names map to the
+  CROSS v2.2 RSDP parameter sets of the same category, "fast" to the
+  speed-optimised corner and "small" to the signature-size-optimised
+  one. Public keys stay 77 / 115 / 153 bytes and secret keys 32 / 48 /
+  64 bytes, but their contents change; signatures become 18,432 /
+  41,406 / 74,590 bytes (fast) and 12,432 / 28,391 / 50,818 bytes
+  (small), each a fixed length. Nothing produced by earlier releases
+  verifies, and keys must be regenerated. CROSS is not yet in the
+  constant-time gate.
+
+### Added
+
+- **Known-answer tests for CROSS.** `tests/kat/test_kat_cross` (label
+  `kat`) regenerates the official `PQCsignKAT_<pk>_<sig>.rsp` files for
+  the six parameter sets (100 vectors each, NIST's AES-256 CTR DRBG) and
+  the request file, and compares their SHA-512 with the hashes published
+  in the CROSS repository's `KAT/sha_512_sum_KATs`. It also verifies
+  every signature and checks that modified and truncated signatures are
+  rejected.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

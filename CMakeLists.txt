@@ -221,9 +221,12 @@ endif()
 if(PQC_ENABLE_SIG_CROSS)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/cross/cross.c
-        src/core/sig/cross/rsdp.c
-        src/core/sig/cross/merkle.c
-        src/core/sig/cross/seed_tree.c
+        src/core/sig/cross/cross_rsdp_128_fast.c
+        src/core/sig/cross/cross_rsdp_128_small.c
+        src/core/sig/cross/cross_rsdp_192_fast.c
+        src/core/sig/cross/cross_rsdp_192_small.c
+        src/core/sig/cross/cross_rsdp_256_fast.c
+        src/core/sig/cross/cross_rsdp_256_small.c
     )
 endif()
 if(PQC_ENABLE_SIG_LMS)
