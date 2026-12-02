@@ -126,9 +126,12 @@ endif()
 if(PQC_ENABLE_KEM_FRODO)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/frodo/frodo.c
-        src/core/kem/frodo/matrix.c
-        src/core/kem/frodo/noise.c
-        src/core/kem/frodo/pack.c
+        src/core/kem/frodo/frodo640aes.c
+        src/core/kem/frodo/frodo640shake.c
+        src/core/kem/frodo/frodo976aes.c
+        src/core/kem/frodo/frodo976shake.c
+        src/core/kem/frodo/frodo1344aes.c
+        src/core/kem/frodo/frodo1344shake.c
     )
 endif()
 if(PQC_ENABLE_KEM_NTRU)

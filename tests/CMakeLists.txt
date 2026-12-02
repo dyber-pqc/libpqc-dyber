@@ -75,6 +75,23 @@ if(PQC_ENABLE_KEM_HQC)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
+# FrodoKEM against the official round 3 (eFrodoKEM v1.0) KATs
+# (see tests/kat/test_kat_frodo.c). One test per parameter set, so they
+# run in parallel and each has its own time limit.
+if(PQC_ENABLE_KEM_FRODO)
+    add_executable(test_kat_frodo kat/test_kat_frodo.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_frodo PRIVATE pqc_static)
+    target_include_directories(test_kat_frodo PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    foreach(set 640-AES 640-SHAKE 976-AES 976-SHAKE 1344-AES 1344-SHAKE)
+        add_test(NAME test_kat_frodo_${set}
+                 COMMAND test_kat_frodo FrodoKEM-${set})
+        set_tests_properties(test_kat_frodo_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat)
+    endforeach()
+endif()
+
 # Streamlined NTRU Prime against the official NIST round-3 KATs
 # (see tests/kat/test_kat_ntruprime.c).
 if(PQC_ENABLE_KEM_NTRUPRIME)

@@ -13,6 +13,17 @@
       ]
     },
     {
+      "name": "frodokem-reference",
+      "version": "1.0",
+      "supplier": "FrodoKEM team (Microsoft)",
+      "download": "https://github.com/microsoft/PQCrypto-LWEKE/archive/refs/tags/v1.0.tar.gz",
+      "license": "MIT",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/kem/frodo/ref"
+      ]
+    },
+    {
       "name": "pq-crystals-kyber",
       "version": "NOASSERTION",
       "supplier": "CRYSTALS team",

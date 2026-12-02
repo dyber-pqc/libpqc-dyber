@@ -1,0 +1,33 @@
+/* libpqc-dyber: per-parameter-set prefixes for the vendored FrodoKEM symbols. */
+#ifndef PQC_FRODO_NAMESPACE_H
+#define PQC_FRODO_NAMESPACE_H
+#define FRODO_NS_(v, x) pqc_##v##_##x
+#define FRODO_NS2_(v, x) FRODO_NS_(v, x)
+#define FRODO_NS(x) FRODO_NS2_(FRODO_VARIANT, x)
+#define AES128_ECB_enc_sch FRODO_NS(AES128_ECB_enc_sch)
+#define AES128_free_schedule FRODO_NS(AES128_free_schedule)
+#define AES128_load_schedule FRODO_NS(AES128_load_schedule)
+#define AES256_ECB_enc_sch FRODO_NS(AES256_ECB_enc_sch)
+#define AES256_free_schedule FRODO_NS(AES256_free_schedule)
+#define AES256_load_schedule FRODO_NS(AES256_load_schedule)
+#define clear_bytes FRODO_NS(clear_bytes)
+#define crypto_kem_dec_eFrodo1344 FRODO_NS(crypto_kem_dec_eFrodo1344)
+#define crypto_kem_dec_eFrodo640 FRODO_NS(crypto_kem_dec_eFrodo640)
+#define crypto_kem_dec_eFrodo976 FRODO_NS(crypto_kem_dec_eFrodo976)
+#define crypto_kem_keypair_enc_eFrodo1344 FRODO_NS(crypto_kem_keypair_enc_eFrodo1344)
+#define crypto_kem_keypair_enc_eFrodo640 FRODO_NS(crypto_kem_keypair_enc_eFrodo640)
+#define crypto_kem_keypair_enc_eFrodo976 FRODO_NS(crypto_kem_keypair_enc_eFrodo976)
+#define ct_select FRODO_NS(ct_select)
+#define ct_verify FRODO_NS(ct_verify)
+#define frodo_add FRODO_NS(frodo_add)
+#define frodo_key_decode FRODO_NS(frodo_key_decode)
+#define frodo_key_encode FRODO_NS(frodo_key_encode)
+#define frodo_mul_add_as_plus_e FRODO_NS(frodo_mul_add_as_plus_e)
+#define frodo_mul_add_sa_plus_e FRODO_NS(frodo_mul_add_sa_plus_e)
+#define frodo_mul_add_sb_plus_e FRODO_NS(frodo_mul_add_sb_plus_e)
+#define frodo_mul_bs FRODO_NS(frodo_mul_bs)
+#define frodo_pack FRODO_NS(frodo_pack)
+#define frodo_sample_n FRODO_NS(frodo_sample_n)
+#define frodo_sub FRODO_NS(frodo_sub)
+#define frodo_unpack FRODO_NS(frodo_unpack)
+#endif
