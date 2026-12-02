@@ -16,11 +16,21 @@
  *   [68..99]     PUB_SEED (public seed)
  *   [100..131]   root (Merkle root, cached from keygen)
  *   [132..135]   tree height h
- *   [136..2572]  reserved for cached tree state
+ *   [136..139]   OID (big-endian u32, RFC 8391 Section 8)
+ *   [140..2572]  reserved for cached tree state
  *
- * Public key layout (64 bytes):
- *   [0..31]      root
- *   [32..63]     PUB_SEED
+ * Public key layout (68 bytes, RFC 8391 Section 4.1.7):
+ *   [0..3]       OID (0x00000001 / 2 / 3 for XMSS-SHA2_10/16/20_256)
+ *   [4..35]      root
+ *   [36..67]     PUB_SEED
+ *
+ * Hashing follows RFC 8391 Section 5.1 (see wots.c) and the WOTS+ keys
+ * are derived as NIST SP 800-208 requires, so keys and signatures
+ * interoperate with other RFC 8391 / SP 800-208 implementations.
+ * Versions up to 0.3.1 hashed without the toByte(t, 32) prefixes, put a
+ * 4-byte index in H_msg and omitted the OID from the public key, so
+ * their keys and signatures are not compatible with this version.
+ * Reported by Ying Zhang (https://neuzhangy.github.io/).
  *
  * Signature layout:
  *   [0..3]       leaf index (big-endian u32)
@@ -67,18 +77,7 @@ static uint32_t xmss_load_u32(const uint8_t *src)
 /* Hash functions for tree nodes                                        */
 /* ------------------------------------------------------------------ */
 
-/* PRF: out = SHA-256(key || addr) */
-static void xmss_prf_keygen(uint8_t *out, const uint8_t *key,
-                              const uint8_t addr[PQC_XMSS_ADDR_BYTES])
-{
-    pqc_sha256_ctx ctx;
-    pqc_sha256_init(&ctx);
-    pqc_sha256_update(&ctx, key, N);
-    pqc_sha256_update(&ctx, addr, PQC_XMSS_ADDR_BYTES);
-    pqc_sha256_final(&ctx, out);
-}
-
-/* Randomized tree hash: H(PUB_SEED || ADDR || left || right) */
+/* RAND_HASH (RFC 8391 Algorithm 7): H(KEY, (left ^ BM_0) || (right ^ BM_1)) */
 static void xmss_hash_h(uint8_t *out, const uint8_t *left,
                           const uint8_t *right, const uint8_t *pub_seed,
                           uint8_t addr[PQC_XMSS_ADDR_BYTES])
@@ -96,24 +95,37 @@ static void xmss_hash_h(uint8_t *out, const uint8_t *left,
      * argument.
      */
     xmss_addr_set_key_and_mask(addr, 0);
-    xmss_prf_keygen(key, pub_seed, addr);
+    xmss_prf(key, pub_seed, addr);
     xmss_addr_set_key_and_mask(addr, 1);
-    xmss_prf_keygen(bm0, pub_seed, addr);
+    xmss_prf(bm0, pub_seed, addr);
     xmss_addr_set_key_and_mask(addr, 2);
-    xmss_prf_keygen(bm1, pub_seed, addr);
+    xmss_prf(bm1, pub_seed, addr);
 
     for (i = 0; i < N; i++) {
         tmp[i] = left[i] ^ bm0[i];
         tmp[N + i] = right[i] ^ bm1[i];
     }
 
-    {
-        pqc_sha256_ctx ctx;
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, key, N);
-        pqc_sha256_update(&ctx, tmp, 2 * N);
-        pqc_sha256_final(&ctx, out);
-    }
+    xmss_core_hash(out, PQC_XMSS_HASH_PADDING_H, key, N, tmp, 2 * N);
+}
+
+/*
+ * H_msg (RFC 8391 Algorithms 12 and 14):
+ *   M' = H_msg(r || root || toByte(idx_sig, n), M)
+ * The index is n = 32 bytes here, not 4.
+ */
+static void xmss_hash_message(uint8_t *out, const uint8_t *r,
+                               const uint8_t *root, uint32_t idx,
+                               const uint8_t *msg, size_t msglen)
+{
+    uint8_t key[3 * N];
+
+    memcpy(key, r, N);
+    memcpy(key + N, root, N);
+    memset(key + 2 * N, 0, N);
+    xmss_store_u32(key + 3 * N - 4, idx);
+    xmss_core_hash(out, PQC_XMSS_HASH_PADDING_HASH, key, sizeof(key),
+                   msg, msglen);
 }
 
 /* ------------------------------------------------------------------ */
@@ -257,7 +269,8 @@ static void xmss_treehash(uint8_t *root, uint8_t *auth_path,
 /* Key generation                                                       */
 /* ------------------------------------------------------------------ */
 
-static pqc_status_t xmss_keygen_impl(uint8_t *pk, uint8_t *sk, int h)
+static pqc_status_t xmss_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
+                                       uint32_t oid)
 {
     uint8_t sk_seed[N], sk_prf[N], pub_seed[N], root[N];
     pqc_status_t rc;
@@ -279,12 +292,14 @@ static pqc_status_t xmss_keygen_impl(uint8_t *pk, uint8_t *sk, int h)
     memcpy(sk + 68, pub_seed, N);        /* PUB_SEED */
     memcpy(sk + 100, root, N);           /* root */
     xmss_store_u32(sk + 132, (uint32_t)h); /* tree height */
+    xmss_store_u32(sk + 136, oid);         /* OID */
     /* Remainder is zeroed (reserved for cached state) */
-    memset(sk + 136, 0, PQC_XMSS_SHA2_256_SECRETKEYBYTES - 136);
+    memset(sk + 140, 0, PQC_XMSS_SHA2_256_SECRETKEYBYTES - 140);
 
-    /* Build public key */
-    memcpy(pk + 0, root, N);
-    memcpy(pk + 32, pub_seed, N);
+    /* Build public key: OID || root || SEED */
+    xmss_store_u32(pk + 0, oid);
+    memcpy(pk + 4, root, N);
+    memcpy(pk + 4 + N, pub_seed, N);
 
     pqc_memzero(sk_seed, N);
     pqc_memzero(sk_prf, N);
@@ -297,7 +312,8 @@ static pqc_status_t xmss_keygen_impl(uint8_t *pk, uint8_t *sk, int h)
 
 static pqc_status_t xmss_sign_stateful_impl(uint8_t *sig, size_t *siglen,
                                               const uint8_t *msg, size_t msglen,
-                                              uint8_t *sk, int h)
+                                              uint8_t *sk, int h,
+                                              uint32_t oid)
 {
     uint32_t idx = xmss_load_u32(sk);
     const uint8_t *sk_seed = sk + 4;
@@ -309,34 +325,32 @@ static pqc_status_t xmss_sign_stateful_impl(uint8_t *sig, size_t *siglen,
     uint8_t addr[PQC_XMSS_ADDR_BYTES];
     size_t pos;
 
+    /*
+     * A key for another parameter set, or one generated by 0.3.1 or
+     * earlier (no OID stored, and a root computed with the old hashing),
+     * would yield signatures that cannot verify while still consuming a
+     * one-time key.  Refuse it.
+     */
+    if (xmss_load_u32(sk + 136) != oid ||
+        xmss_load_u32(sk + 132) != (uint32_t)h) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+
     if (idx >= num_leaves) {
         return PQC_ERROR_STATE_EXHAUSTED;
     }
 
-    /* Generate randomizer R = PRF(SK_PRF, idx) */
+    /* r = PRF(SK_PRF, toByte(idx_sig, 32))  (RFC 8391 Algorithm 12) */
     {
-        pqc_sha256_ctx ctx;
         uint8_t idx_buf[32];
         memset(idx_buf, 0, 32);
         xmss_store_u32(idx_buf + 28, idx);
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, sk_prf, N);
-        pqc_sha256_update(&ctx, idx_buf, 32);
-        pqc_sha256_final(&ctx, R);
+        xmss_core_hash(R, PQC_XMSS_HASH_PADDING_PRF, sk_prf, N,
+                       idx_buf, sizeof(idx_buf));
     }
 
-    /* Hash message: H_msg(R || root || idx || msg) */
-    {
-        pqc_sha256_ctx ctx;
-        uint8_t idx_buf[4];
-        xmss_store_u32(idx_buf, idx);
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, R, N);
-        pqc_sha256_update(&ctx, sk + 100, N); /* root */
-        pqc_sha256_update(&ctx, idx_buf, 4);
-        pqc_sha256_update(&ctx, msg, msglen);
-        pqc_sha256_final(&ctx, msg_hash);
-    }
+    /* M' = H_msg(r || root || toByte(idx_sig, n), M) */
+    xmss_hash_message(msg_hash, R, sk + 100 /* root */, idx, msg, msglen);
     /* R is written into the signature, the root is the public key and idx
      * is in the signature, so msg_hash is a function of public values: the
      * verifier computes the same one. WOTS+ branches on its digits. */
@@ -381,10 +395,11 @@ static pqc_status_t xmss_sign_stateful_impl(uint8_t *sig, size_t *siglen,
 
 static pqc_status_t xmss_verify_impl(const uint8_t *msg, size_t msglen,
                                        const uint8_t *sig, size_t siglen,
-                                       const uint8_t *pk, int h)
+                                       const uint8_t *pk, int h,
+                                       uint32_t oid)
 {
-    const uint8_t *pk_root = pk;
-    const uint8_t *pub_seed = pk + 32;
+    const uint8_t *pk_root = pk + 4;
+    const uint8_t *pub_seed = pk + 4 + N;
     uint32_t idx;
     const uint8_t *R;
     const uint8_t *wots_sig;
@@ -407,6 +422,11 @@ static pqc_status_t xmss_verify_impl(const uint8_t *msg, size_t msglen,
         return PQC_ERROR_VERIFICATION_FAILED;
     }
 
+    /* The OID fixes the parameter set; a key for another one is INVALID. */
+    if (xmss_load_u32(pk) != oid) {
+        return PQC_ERROR_VERIFICATION_FAILED;
+    }
+
     /* Parse signature */
     idx = xmss_load_u32(sig);
     R = sig + 4;
@@ -418,18 +438,8 @@ static pqc_status_t xmss_verify_impl(const uint8_t *msg, size_t msglen,
         return PQC_ERROR_VERIFICATION_FAILED;
     }
 
-    /* Compute message hash */
-    {
-        pqc_sha256_ctx ctx;
-        uint8_t idx_buf[4];
-        xmss_store_u32(idx_buf, idx);
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, R, N);
-        pqc_sha256_update(&ctx, pk_root, N);
-        pqc_sha256_update(&ctx, idx_buf, 4);
-        pqc_sha256_update(&ctx, msg, msglen);
-        pqc_sha256_final(&ctx, msg_hash);
-    }
+    /* M' = H_msg(r || root || toByte(idx_sig, n), M)  (Algorithm 14) */
+    xmss_hash_message(msg_hash, R, pk_root, idx, msg, msglen);
 
     /* Compute WOTS+ public key from signature */
     xmss_addr_zero(addr);
@@ -470,23 +480,24 @@ static pqc_status_t xmss_verify_impl(const uint8_t *msg, size_t msglen,
 /* Per-height dispatch                                                  */
 /* ------------------------------------------------------------------ */
 
-#define XMSS_DEFINE_OPS(name, height)                                        \
+#define XMSS_DEFINE_OPS(name, height, oid)                                   \
 static pqc_status_t name##_keygen(uint8_t *pk, uint8_t *sk)                  \
-{ return xmss_keygen_impl(pk, sk, (height)); }                              \
+{ return xmss_keygen_impl(pk, sk, (height), (oid)); }                       \
                                                                               \
 static pqc_status_t name##_verify(const uint8_t *msg, size_t msglen,         \
                                    const uint8_t *sig, size_t siglen,         \
                                    const uint8_t *pk)                         \
-{ return xmss_verify_impl(msg, msglen, sig, siglen, pk, (height)); }        \
+{ return xmss_verify_impl(msg, msglen, sig, siglen, pk, (height), (oid)); } \
                                                                               \
 static pqc_status_t name##_sign_stateful(uint8_t *sig, size_t *siglen,       \
                                           const uint8_t *msg, size_t msglen,  \
                                           uint8_t *sk)                        \
-{ return xmss_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height)); }
+{ return xmss_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height),    \
+                                 (oid)); }
 
-XMSS_DEFINE_OPS(xmss_sha2_10_256, 10)
-XMSS_DEFINE_OPS(xmss_sha2_16_256, 16)
-XMSS_DEFINE_OPS(xmss_sha2_20_256, 20)
+XMSS_DEFINE_OPS(xmss_sha2_10_256, 10, PQC_XMSS_OID_SHA2_10_256)
+XMSS_DEFINE_OPS(xmss_sha2_16_256, 16, PQC_XMSS_OID_SHA2_16_256)
+XMSS_DEFINE_OPS(xmss_sha2_20_256, 20, PQC_XMSS_OID_SHA2_20_256)
 
 /* ------------------------------------------------------------------ */
 /* Vtables                                                              */

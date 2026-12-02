@@ -93,7 +93,8 @@ static pqc_status_t lms_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
 
 static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
                                              const uint8_t *msg, size_t msglen,
-                                             uint8_t *sk, int h)
+                                             uint8_t *sk, int h,
+                                             uint32_t expected_lms_type)
 {
     const uint8_t *I = sk;
     const uint8_t *seed = sk + 16;
@@ -101,6 +102,18 @@ static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
     uint32_t lms_type = lms_load_u32(sk + 52);
     uint32_t num_leaves = (uint32_t)1 << h;
     size_t pos = 0;
+
+    /*
+     * The typecodes written into the signature come from the secret key.
+     * A key for another parameter set (or a corrupted one) would produce
+     * signatures that every RFC 8554 verifier rejects, while still
+     * consuming a one-time key, so refuse it up front.
+     */
+    if (lms_type != expected_lms_type ||
+        lms_load_u32(sk + 56) != PQC_LMOTS_SHA256_N32_W8 ||
+        lms_load_u32(sk + 60) != (uint32_t)h) {
+        return PQC_ERROR_INVALID_KEY;
+    }
 
     /* Check for state exhaustion */
     if (q >= num_leaves) {
@@ -156,10 +169,30 @@ static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
 /* Verification                                                         */
 /* ------------------------------------------------------------------ */
 
+/*
+ * RFC 8554 Algorithm 6 (LMS signature verification) and Algorithm 6a
+ * (candidate root).  Every typecode is checked before any hashing:
+ *
+ *   - the public key's LMS typecode (pubtype) must be the one this
+ *     parameter set implements: the tree height h is taken from it, so
+ *     a key for another height must not be evaluated as this one;
+ *   - the public key's LM-OTS typecode must be one we implement;
+ *   - the signature's LM-OTS typecode must equal the public key's
+ *     (Algorithm 6a step 2c, checked in lmots_verify);
+ *   - the signature's LMS typecode must equal the public key's
+ *     (Algorithm 6a step 2g).
+ *
+ * Earlier versions read none of the four fields, so a signature or key
+ * with any of them altered still verified.  Reported by Ying Zhang
+ * (https://neuzhangy.github.io/).
+ */
 static pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
                                       const uint8_t *sig, size_t siglen,
-                                      const uint8_t *pk, int h)
+                                      const uint8_t *pk, int h,
+                                      uint32_t expected_lms_type)
 {
+    const uint32_t pubtype = lms_load_u32(pk);
+    const uint32_t ots_typecode = lms_load_u32(pk + 4);
     const uint8_t *pk_I = pk + 8;
     const uint8_t *pk_root = pk + 24;
     uint32_t q;
@@ -170,6 +203,12 @@ static pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
     int level;
     uint32_t node_num;
     size_t expected;
+
+    /* Algorithm 6 step 2: the public key's typecodes. */
+    if (pubtype != expected_lms_type ||
+        ots_typecode != PQC_LMOTS_SHA256_N32_W8) {
+        return PQC_ERROR_VERIFICATION_FAILED;
+    }
 
     /*
      * The signature length is attacker-controlled.  Validate it before
@@ -189,11 +228,23 @@ static pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
         return PQC_ERROR_VERIFICATION_FAILED;
     }
 
-    /* Verify LM-OTS: compute candidate OTS public key */
-    lmots_verify(msg, msglen, sig + pos, pk_I, q, computed_pk);
+    /* Algorithm 6a step 2g: the signature's LMS typecode. */
+    if (lms_load_u32(sig + pos + PQC_LMOTS_SIGBYTES) != pubtype) {
+        return PQC_ERROR_VERIFICATION_FAILED;
+    }
+
+    /*
+     * Verify LM-OTS: compute candidate OTS public key.  This also checks
+     * the signature's LM-OTS typecode against the public key's
+     * (Algorithm 6a step 2c).
+     */
+    if (lmots_verify(msg, msglen, sig + pos, pk_I, q, ots_typecode,
+                     computed_pk) != 0) {
+        return PQC_ERROR_VERIFICATION_FAILED;
+    }
     pos += PQC_LMOTS_SIGBYTES;
 
-    /* Skip LMS type */
+    /* LMS type, already checked above */
     pos += 4;
 
     /* Compute leaf hash */
@@ -262,12 +313,14 @@ static pqc_status_t name##_keygen(uint8_t *pk, uint8_t *sk)                  \
 static pqc_status_t name##_verify(const uint8_t *msg, size_t msglen,         \
                                    const uint8_t *sig, size_t siglen,         \
                                    const uint8_t *pk)                         \
-{ return lms_verify_impl(msg, msglen, sig, siglen, pk, (height)); }          \
+{ return lms_verify_impl(msg, msglen, sig, siglen, pk, (height),            \
+                         (lms_type_id)); }                                    \
                                                                               \
 static pqc_status_t name##_sign_stateful(uint8_t *sig, size_t *siglen,       \
                                           const uint8_t *msg, size_t msglen,  \
                                           uint8_t *sk)                        \
-{ return lms_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height)); }
+{ return lms_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height),      \
+                                (lms_type_id)); }
 
 LMS_DEFINE_OPS(lms_sha256_h10, 10, PQC_LMS_SHA256_M32_H10)
 LMS_DEFINE_OPS(lms_sha256_h15, 15, PQC_LMS_SHA256_M32_H15)

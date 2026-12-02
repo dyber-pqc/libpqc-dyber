@@ -230,12 +230,17 @@ void lmots_sign(uint8_t *sig, const uint8_t *msg, size_t msglen,
 /* sig = u32(type) || C || y[0..p-1]                                    */
 /* Compute z[i] = chain(y[i], coef[i], 2^w-1) for each i.              */
 /* computed_pk = H(I || q || D_PBLC || z[0] || ... || z[p-1])          */
-/* Returns 0 if the computed_pk is valid (caller compares to stored pk).*/
+/*                                                                      */
+/* pubtype is the LM-OTS typecode from the public key.  Returns -1,     */
+/* without computing anything, if the signature's typecode differs      */
+/* from it (RFC 8554 Algorithm 4b step 2) or if it is a typecode this   */
+/* implementation does not support; otherwise returns 0 and the caller  */
+/* compares computed_pk with the stored key.                            */
 /* ------------------------------------------------------------------ */
 
 int lmots_verify(const uint8_t *msg, size_t msglen,
                  const uint8_t *sig, const uint8_t *I, uint32_t q,
-                 uint8_t *computed_pk)
+                 uint32_t pubtype, uint8_t *computed_pk)
 {
     uint8_t coef[P];
     const uint8_t *C;
@@ -245,7 +250,16 @@ int lmots_verify(const uint8_t *msg, size_t msglen,
     uint8_t buf[4];
     int i;
 
-    /* Skip type ID (4 bytes) */
+    /*
+     * The typecode selects n, w and p.  Only SHA256_N32_W8 is
+     * implemented, and a signature whose typecode is not the public
+     * key's is INVALID however its chains hash.
+     */
+    if (pubtype != PQC_LMOTS_SHA256_N32_W8 ||
+        lms_load_u32(sig) != pubtype) {
+        return -1;
+    }
+
     C = sig + 4;
     y = sig + 4 + N;
 

@@ -42,9 +42,11 @@ void lmots_keygen(uint8_t *pk, const uint8_t *I, uint32_t q,
                   const uint8_t *seed);
 void lmots_sign(uint8_t *sig, const uint8_t *msg, size_t msglen,
                 const uint8_t *I, uint32_t q, const uint8_t *seed);
+/* Returns -1 if the signature's typecode is not pubtype (the public
+ * key's LM-OTS typecode) or pubtype is unsupported, else 0. */
 int  lmots_verify(const uint8_t *msg, size_t msglen,
                   const uint8_t *sig, const uint8_t *I, uint32_t q,
-                  uint8_t *computed_pk);
+                  uint32_t pubtype, uint8_t *computed_pk);
 
 /* ------------------------------------------------------------------ */
 /* HSS multi-tree (hss.c)                                               */

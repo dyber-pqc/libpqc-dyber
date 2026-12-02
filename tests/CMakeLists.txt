@@ -108,6 +108,19 @@ if(PQC_ENABLE_SIG_SLHDSA)
         TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
+# LMS typecode checks (RFC 8554) and XMSS against an RFC 8391 vector
+# (see tests/kat/test_kat_stateful_hbs.c). Labelled "kat".
+if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
+    add_executable(test_kat_stateful_hbs kat/test_kat_stateful_hbs.c)
+    target_link_libraries(test_kat_stateful_hbs PRIVATE pqc_static)
+    target_include_directories(test_kat_stateful_hbs PRIVATE ${PQC_INCLUDE_DIRS})
+    add_test(NAME test_kat_stateful_hbs
+             COMMAND test_kat_stateful_hbs
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/xmss_sha2_10_256_rfc8391.txt)
+    set_tests_properties(test_kat_stateful_hbs PROPERTIES
+        TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
 # Security audit regression tests.
 # Needs the internal source tree for the address/parameter invariants.
 add_executable(test_security_audit unit/test_security_audit.c)
