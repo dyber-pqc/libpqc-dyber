@@ -13,25 +13,25 @@
       ]
     },
     {
-      "name": "pq-crystals-kyber",
-      "version": "NOASSERTION",
-      "supplier": "CRYSTALS team",
-      "download": "https://github.com/pq-crystals/kyber",
-      "license": "CC0-1.0 OR Apache-2.0",
-      "relationship": "adapted",
+      "name": "mlkem-native",
+      "version": "2.1.0",
+      "supplier": "PQ Code Package",
+      "download": "https://codeload.github.com/pq-code-package/mlkem-native/tar.gz/refs/tags/v2.1.0",
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "relationship": "vendored",
       "paths": [
-        "src/core/kem/mlkem"
+        "src/core/kem/mlkem/mlkem-native"
       ]
     },
     {
-      "name": "pq-crystals-dilithium",
-      "version": "NOASSERTION",
-      "supplier": "CRYSTALS team",
-      "download": "https://github.com/pq-crystals/dilithium",
-      "license": "CC0-1.0 OR Apache-2.0",
-      "relationship": "adapted",
+      "name": "mldsa-native",
+      "version": "2.1.0",
+      "supplier": "PQ Code Package",
+      "download": "https://codeload.github.com/pq-code-package/mldsa-native/tar.gz/refs/tags/v2.1.0",
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "relationship": "vendored",
       "paths": [
-        "src/core/sig/mldsa"
+        "src/core/sig/mldsa/mldsa-native"
       ]
     },
     {

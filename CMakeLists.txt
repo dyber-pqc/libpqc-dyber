@@ -88,13 +88,7 @@ set(PQC_KEM_SOURCES src/core/kem/kem.c)
 if(PQC_ENABLE_KEM_MLKEM)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/mlkem/mlkem.c
-        src/core/kem/mlkem/ntt.c
-        src/core/kem/mlkem/poly.c
-        src/core/kem/mlkem/polyvec.c
-        src/core/kem/mlkem/indcpa.c
-        src/core/kem/mlkem/cbd.c
-        src/core/kem/mlkem/reduce.c
-        src/core/kem/mlkem/verify.c
+        src/core/kem/mlkem/mlkem_native_build.c
     )
 endif()
 if(PQC_ENABLE_KEM_HQC)
@@ -156,13 +150,7 @@ set(PQC_SIG_SOURCES src/core/sig/sig.c)
 if(PQC_ENABLE_SIG_MLDSA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/mldsa/mldsa.c
-        src/core/sig/mldsa/ntt.c
-        src/core/sig/mldsa/poly.c
-        src/core/sig/mldsa/polyvec.c
-        src/core/sig/mldsa/packing.c
-        src/core/sig/mldsa/rounding.c
-        src/core/sig/mldsa/expand.c
-        src/core/sig/mldsa/hint.c
+        src/core/sig/mldsa/mldsa_native_build.c
     )
 endif()
 if(PQC_ENABLE_SIG_SLHDSA)
