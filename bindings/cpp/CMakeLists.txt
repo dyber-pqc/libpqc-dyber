@@ -64,6 +64,10 @@ if(PQC_CPP_BUILD_TESTS)
     add_executable(test_sig_cpp tests/test_sig.cpp)
     target_link_libraries(test_sig_cpp PRIVATE pqc_cpp)
     add_test(NAME test_sig_cpp COMMAND test_sig_cpp)
+
+    add_executable(test_core_cpp tests/test_core.cpp)
+    target_link_libraries(test_core_cpp PRIVATE pqc_cpp)
+    add_test(NAME test_core_cpp COMMAND test_core_cpp)
 endif()
 
 # ---------------------------------------------------------------------------

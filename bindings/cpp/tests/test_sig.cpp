@@ -6,6 +6,8 @@
  * Basic tests for the C++ Signature wrapper.
  */
 
+/* These tests use assert(); keep it active in Release builds. */
+#undef NDEBUG
 #include <cassert>
 #include <cstdio>
 #include <string>
