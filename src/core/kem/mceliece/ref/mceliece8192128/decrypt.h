@@ -1,0 +1,23 @@
+/*
+ * Vendored from the Classic McEliece round-4 reference implementation
+ * (https://classic.mceliece.org, mceliece-20221023.tar.gz,
+ * Reference_Implementation/kem/mceliece8192128), which is in the public domain.
+ * Changes for libpqc-dyber: key generation keeps its large buffers
+ * (up to 1.7 MB) on the heap instead of the stack and without VLAs,
+ * an RNG failure is returned instead of ignored, controlbits.c and
+ * int32_sort.h shift and subtract in uint32_t where int32_t would
+ * overflow, and SHAKE256, the RNG and crypto_declassify come from the
+ * library. See ../../README.md.
+ */
+/*
+  This file is for Nieddereiter decryption
+*/
+
+#ifndef DECRYPT_H
+#define DECRYPT_H
+#define decrypt CRYPTO_NAMESPACE(decrypt)
+
+int decrypt(unsigned char *, const unsigned char *, const unsigned char *);
+
+#endif
+

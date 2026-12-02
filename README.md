@@ -96,7 +96,7 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 | **ML-KEM** | FIPS 203 | 1, 3, 5 | Module-LWE | NIST Standardized (Aug 2024) |
 | **HQC** | HQC v5.1 (FIPS 207 pending) | 1, 3, 5 | Hamming Quasi-Cyclic codes | Selected by NIST (Mar 2025) |
 | **BIKE** | — | 1, 3, 5 | QC-MDPC codes | Research |
-| **Classic McEliece** | — | 1, 3, 5 | Binary Goppa codes | Experimental: does not work yet, hidden by default |
+| **Classic McEliece** | NIST round 4 | 1, 3, 5 | Binary Goppa codes | ISO standardization in progress |
 | **FrodoKEM** | — | 1, 3, 5 | Unstructured LWE | Research |
 | **NTRU** | — | 1, 3, 5 | NTRU lattices | Experimental: does not work yet, hidden by default |
 | **NTRU-Prime** | NIST Round 3 (alternate) | 2, 3, 4, 5 | Streamlined NTRU Prime (Quotient NTRU, prime-degree ring) | Research |

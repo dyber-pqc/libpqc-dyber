@@ -590,7 +590,7 @@ static void test_kem_implicit_rejection(void)
 {
     static const char *algs[] = {
         "HQC-128", "BIKE-L1", "FrodoKEM-640-AES",
-        "ML-KEM-512", "NTRU-HPS-2048-509",
+        "ML-KEM-512", "NTRU-HPS-2048-509", "Classic-McEliece-348864",
         NULL
     };
     int a;
@@ -821,9 +821,6 @@ static void test_experimental_gate(void)
 {
     /* Only the families this build includes (see pqc/pqc_config.h). */
     static const char *bad_kem[] = {
-#ifdef PQC_ENABLE_KEM_MCELIECE
-        "Classic-McEliece-348864",
-#endif
         NULL
     };
     static const char *bad_sig[] = {

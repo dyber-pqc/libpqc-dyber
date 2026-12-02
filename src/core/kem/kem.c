@@ -59,7 +59,7 @@ static void kem_register_all_once(void) {
     pqc_kem_bike_register();
 #endif
 #ifdef PQC_ENABLE_KEM_MCELIECE
-    REGISTER_EXPERIMENTAL(pqc_kem_mceliece_register());
+    pqc_kem_mceliece_register();
 #endif
 #ifdef PQC_ENABLE_KEM_FRODO
     pqc_kem_frodo_register();

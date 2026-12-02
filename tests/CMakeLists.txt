@@ -158,6 +158,24 @@ if(PQC_ENABLE_SIG_MAYO)
     set_tests_properties(test_kat_mayo PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
+# Classic McEliece against the official round-4 KATs
+# (see tests/kat/test_kat_mceliece.c). One test per parameter set: key
+# generation is slow, and in an unoptimized sanitizer build the five sets
+# together take far longer than one test's time limit.
+if(PQC_ENABLE_KEM_MCELIECE)
+    add_executable(test_kat_mceliece kat/test_kat_mceliece.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_mceliece PRIVATE pqc_static)
+    target_include_directories(test_kat_mceliece PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    foreach(set 348864 460896 6688128 6960119 8192128)
+        add_test(NAME test_kat_mceliece_${set} COMMAND test_kat_mceliece ${set})
+        set_tests_properties(test_kat_mceliece_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat
+            FAIL_REGULAR_EXPRESSION "SKIP|FAIL")
+    endforeach()
+endif()
+
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).
 if(PQC_ENABLE_KEM_MLKEM)
     add_executable(test_kat_mlkem kat/test_kat_mlkem.c)
