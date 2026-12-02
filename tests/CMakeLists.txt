@@ -71,6 +71,17 @@ if(PQC_ENABLE_KEM_HQC)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
 endif()
 
+# MAYO against the official MAYO-C round-2 KATs (see tests/kat/test_kat_mayo.c).
+if(PQC_ENABLE_SIG_MAYO)
+    add_executable(test_kat_mayo kat/test_kat_mayo.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_mayo PRIVATE pqc_static)
+    target_include_directories(test_kat_mayo PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_mayo COMMAND test_kat_mayo)
+    set_tests_properties(test_kat_mayo PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).
 if(PQC_ENABLE_KEM_MLKEM)
     add_executable(test_kat_mlkem kat/test_kat_mlkem.c)

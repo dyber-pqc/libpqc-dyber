@@ -841,9 +841,6 @@ static void test_experimental_gate(void)
 #ifdef PQC_ENABLE_SIG_FNDSA
         "FN-DSA-512",
 #endif
-#ifdef PQC_ENABLE_SIG_MAYO
-        "MAYO-1",
-#endif
 #ifdef PQC_ENABLE_SIG_UOV
         "UOV-Is",
 #endif

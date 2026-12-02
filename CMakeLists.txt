@@ -197,10 +197,10 @@ endif()
 if(PQC_ENABLE_SIG_MAYO)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/mayo/mayo.c
-        src/core/sig/mayo/gf16.c
-        src/core/sig/mayo/oil.c
-        src/core/sig/mayo/vinegar.c
-        src/core/sig/mayo/matrix_gf16.c
+        src/core/sig/mayo/mayo1.c
+        src/core/sig/mayo/mayo2.c
+        src/core/sig/mayo/mayo3.c
+        src/core/sig/mayo/mayo5.c
     )
 endif()
 if(PQC_ENABLE_SIG_UOV)

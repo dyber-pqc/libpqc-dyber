@@ -59,7 +59,7 @@ int pqc_sig_register_all(void) {
     pqc_sig_sphincsplus_register();
 #endif
 #ifdef PQC_ENABLE_SIG_MAYO
-    REGISTER_EXPERIMENTAL(pqc_sig_mayo_register());
+    pqc_sig_mayo_register();
 #endif
 #ifdef PQC_ENABLE_SIG_UOV
     REGISTER_EXPERIMENTAL(pqc_sig_uov_register());

@@ -47,8 +47,7 @@ static const char *bench_skip_list[] = {
     "ML-KEM-768+X25519", "ML-KEM-1024+P256",
     /* SIG: FN-DSA keygen issues */
     "FN-DSA-512", "FN-DSA-1024",
-    /* SIG: MAYO/UOV verify issues */
-    "MAYO-1", "MAYO-2", "MAYO-3", "MAYO-5",
+    /* SIG: UOV verify issues */
     "UOV-Is", "UOV-IIIs", "UOV-Vs",
     /* SIG: SNOVA/CROSS/LMS/XMSS/Hybrid under development */
     "SNOVA-24-5-4", "SNOVA-25-8-3", "SNOVA-28-17-3",

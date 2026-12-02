@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **MAYO is now MAYO-C, the MAYO team's round-2 implementation, and is
+  no longer experimental.** The code in `src/core/sig/mayo` had the
+  round-1 parameter sets (MAYO-1: n=66, m=64, o=8, k=9, a 1,168-byte
+  public key and 321-byte signature), which round 2 replaced, and no
+  signature it produced verified, so the family has been hidden behind
+  `pqc_set_experimental()` since 0.3.1. It is replaced by MAYO-C (tag `round2` of
+  github.com/PQCMayo/MAYO-C, Apache-2.0), vendored in
+  `src/core/sig/mayo/ref` with the changes listed in
+  `src/core/sig/mayo/README.md`: SHAKE256, the RNG and zeroization come
+  from the library, the expanded keys (about 850 KB for MAYO-5) move from
+  the stack to the heap, and four later upstream fixes are backported (a
+  constant-time mask in the echelon-form routine, failing instead of
+  emitting an unsolved signature when all 256 attempts fail, zeroizing
+  the encoded oil space after key generation, and initializing the
+  signing matrix, whose padding rows were read uninitialized). It reproduces
+  all 400 official known-answer vectors (see Added). Under ctgrind all
+  four parameter sets are clean, and MAYO joins the CI gate,
+  `tests/ct/ct_gate.txt`; the only declassifications are upstream's own
+  (the public seed, the salt, and whether a signing attempt is
+  repeated), and removing the last one is flagged.
+- **MAYO keys and signatures all change** (breaking), to the round-2
+  encodings. Public keys are 1,420 / 4,912 / 2,986 / 5,554 bytes for
+  MAYO-1 / 2 / 3 / 5, secret keys 24 / 24 / 32 / 40 bytes and signatures
+  454 / 186 / 681 / 964 bytes; verification accepts only that exact
+  length. Keys and signatures from earlier releases do not work. The
+  algorithm names stay MAYO-1, MAYO-2, MAYO-3 and MAYO-5, each the
+  round-2 parameter set of the same name.
+
+### Added
+
+- **Known-answer tests for MAYO.** `tests/kat/test_kat_mayo` regenerates
+  the official `KAT/PQCsignKAT_*_MAYO_{1,2,3,5}.rsp` files (100 vectors
+  each, NIST's AES-256 CTR DRBG) and compares their SHA-256 with the
+  published files', verifies every signature, and checks that each is
+  rejected with a bit of s or of the salt changed, or with the message
+  changed.
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

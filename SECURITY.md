@@ -41,7 +41,7 @@ What CI verifies:
 - Constant-time execution, with the ctgrind approach: `tests/ct/test_ct`
   marks every byte from the RNG as undefined to Valgrind, which then
   reports any branch or memory address derived from secret data. Blocking
-  for ML-KEM, ML-DSA, SLH-DSA, BIKE, FrodoKEM, the hybrid schemes,
+  for ML-KEM, ML-DSA, SLH-DSA, BIKE, FrodoKEM, MAYO, the hybrid schemes,
   LMS-SHA256-H10 and XMSS-SHA2-10-256 (`tests/ct/ct_gate.txt`); run
   weekly, and reported, for every algorithm. This covers the paths the
   test exercises in a gcc -O2 x86-64 build; it does not see
@@ -52,9 +52,10 @@ What CI verifies:
 - ML-DSA and SLH-DSA against NIST's ACVP vectors for FIPS 204 and 205
   (key generation, deterministic and hedged signing, verification;
   210 and 344 tests, through the pure external interface)
-- BIKE against all 300 official round 4 known-answer vectors, and HQC
-  against all 300 official v5.1 vectors, by regenerating the response
-  files with NIST's DRBG (`tests/kat/`)
+- BIKE against all 300 official round 4 known-answer vectors, HQC
+  against all 300 official v5.1 vectors and MAYO against all 400
+  official round-2 vectors, by regenerating the response files with
+  NIST's DRBG (`tests/kat/`)
 - Round-trip tests, and a regression suite asserting the specific invariant
   behind each previously reported defect
 - Zero-warning builds, reproducible builds, and static analysis
@@ -65,7 +66,7 @@ Design intent that CI does **not** yet verify:
   functionally correct. They are hidden unless the caller opts in with
   `pqc_set_experimental(1)`.
 - Known-answer vectors for the post-quantum algorithms other than ML-KEM,
-  ML-DSA, SLH-DSA, BIKE and HQC.
+  ML-DSA, SLH-DSA, BIKE, HQC and MAYO.
 - HashML-DSA / HashSLH-DSA (pre-hash signing), which is not implemented,
   and the internal and external-mu signing interfaces, which are not
   exposed, so their ACVP vectors cannot be run.
@@ -83,7 +84,9 @@ ML-KEM (FIPS 203; NIST's ACVP vectors as of 0.3.0), the hash layer and, as
 of 0.2.1, the classical halves of the hybrid schemes are tested against
 independent references; so, as of
 0.3.0, are ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), and BIKE (round 4,
-against its official known-answer tests). Several other algorithm families are incomplete. The "Known
+against its official known-answer tests); HQC (v5.1) and MAYO (round 2)
+are the teams' own implementations, vendored, and reproduce their
+official known-answer tests. Several other algorithm families are incomplete. The "Known
 issues" section of CHANGELOG.md is the maintained list; it is kept specific
 on purpose, because a general statement that some algorithms are "being
 filled in" is too easy to misread.
