@@ -177,7 +177,8 @@ jobs:
         #                         test_security_audit; exceeds its 600 s
         #                         limit under MSan. Also runs in ci.yml's
         #                         KAT job.
-        #   test_kat_ntru*, test_kat_cross, test_kat_uov_*, test_kat_snova
+        #   test_kat_ntru*, test_kat_cross, test_kat_uov_*, test_kat_snova,
+        #   test_kat_mceliece_*
         #                       - the KATs of the vendored reference
         #                         implementations regenerate 100-vector
         #                         response files; at MSan's slowdown they
@@ -190,10 +191,13 @@ jobs:
         # Both excluded suites still run under AddressSanitizer,
         # UndefinedBehaviorSanitizer and Valgrind memcheck in this workflow,
         # so the paths are not unchecked -- only unchecked *by MSan*.
+        env:
+          # test_kem skips Classic McEliece key generation (see test_kem_all.c).
+          PQC_TEST_SKIP_SLOW_KEYGEN: "1"
         run: |
           ctest --test-dir build --output-on-failure --parallel "$(nproc)" \
             --timeout ${{ env.CTEST_TIMEOUT }} \
-            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova" \
+            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova|test_kat_mceliece" \
             --label-exclude interop
 
   # ============================================================
@@ -221,6 +225,10 @@ jobs:
             --track-origins=yes --error-exitcode=1 \
             ./build/tests/test_hash
       - name: Memcheck KEM tests
+        env:
+          # Classic McEliece key generation would take most of an hour here;
+          # test_kem skips it (it runs in test_kat_mceliece_* under ASan/UBSan).
+          PQC_TEST_SKIP_SLOW_KEYGEN: "1"
         run: |
           valgrind --tool=memcheck --leak-check=full --show-leak-kinds=all \
             --track-origins=yes --error-exitcode=1 \

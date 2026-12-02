@@ -21,11 +21,11 @@
 
 ---
 
-**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, Streamlined NTRU Prime, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
+**libpqc-dyber** is a cross-platform post-quantum cryptography library in C11. It implements the three NIST post-quantum standards (ML-KEM, ML-DSA and SLH-DSA), HQC, BIKE, FrodoKEM, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA (Falcon), MAYO, UOV, CROSS, the stateful LMS and XMSS signatures, and hybrid schemes with X25519, Ed25519 and P-256, with bindings for 20 languages. It builds and is tested in CI on Linux (x86_64 and ARM64), macOS, Windows and FreeBSD.
 
-Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS) are present but do not work yet; they are hidden unless explicitly enabled (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation; see [Is this production-ready?](#is-this-production-ready) for what is and is not checked.
+Every family is checked against an independent reference: NIST's ACVP vectors, or the designers' official known-answer files (see [Is this production-ready?](#is-this-production-ready)). SNOVA is the one family still hidden unless explicitly enabled, because one of its three parameter sets is not a real SNOVA parameter set (see [Supported Algorithms](#supported-algorithms)). The library has not been through CAVP or CMVP validation.
 
-**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. Some algorithms build on public-domain reference implementations: ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code, HQC is the HQC team's v5.1 reference implementation, vendored with the changes listed in [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md), and Streamlined NTRU Prime is the NTRU Prime team's NIST round-3 reference implementation, vendored with the changes listed in [`src/core/kem/ntruprime/README.md`](src/core/kem/ntruprime/README.md).
+**Provenance.** Most of the code is written by Dyber, Inc. from the published specifications. ML-KEM and ML-DSA are adapted from the pq-crystals Kyber and Dilithium reference code. HQC, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA (Falcon), MAYO, UOV, CROSS and SNOVA are their designers' reference implementations, vendored under `src/core/<kem|sig>/<family>/ref` with every change listed in that family's `README.md` (for example [`src/core/kem/hqc/README.md`](src/core/kem/hqc/README.md)); [`third_party.json`](third_party.json) lists them with their licences.
 
 ---
 
@@ -98,7 +98,7 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 | **BIKE** | — | 1, 3, 5 | QC-MDPC codes | Research |
 | **Classic McEliece** | NIST round 4 | 1, 3, 5 | Binary Goppa codes | ISO standardization in progress |
 | **FrodoKEM** | — | 1, 3, 5 | Unstructured LWE | Research |
-| **NTRU** | — | 1, 3, 5 | NTRU lattices | Experimental: does not work yet, hidden by default |
+| **NTRU** | NIST Round 3 | 1, 3, 5 | NTRU lattices | Round 3 finalist, not selected by NIST |
 | **NTRU-Prime** | NIST Round 3 (alternate) | 2, 3, 4, 5 | Streamlined NTRU Prime (Quotient NTRU, prime-degree ring) | Research |
 
 ### Digital Signature Schemes
@@ -109,15 +109,15 @@ Several other families (Classic McEliece, NTRU, FN-DSA, MAYO, UOV, SNOVA, CROSS)
 | **SLH-DSA** | FIPS 205 | 1, 3, 5 | Hash functions (stateless) | NIST Standardized (Aug 2024) |
 | **FN-DSA (Falcon)** | Falcon round 3 (FIPS 206 pending) | 1, 5 | NTRU lattices (hash-then-sign) | Selected by NIST; FIPS 206 is a draft |
 | **SPHINCS+** | — | 1, 3, 5 | Hash functions | Predecessor to SLH-DSA |
-| **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate. Experimental: does not work yet, hidden by default |
+| **MAYO** | NIST Round 2 | 1, 2, 3, 5 | Multivariate quadratic (Oil & Vinegar) | Candidate (MAYO-C round 2, official KATs) |
 | **UOV** | NIST Round 2 | 1, 3, 5 | Unbalanced Oil & Vinegar | Candidate (round-2 reference, official KATs) |
-| **SNOVA** | NIST Round 2 | 1, 3, 5 | Non-commutative ring UOV | Candidate. Experimental: does not work yet, hidden by default |
+| **SNOVA** | NIST Round 2 | 1 | Non-commutative ring UOV | Candidate. Experimental, hidden by default: SNOVA-28-17-3 is not a SNOVA parameter set |
 | **CROSS** | CROSS v2.2 (NIST Round 2) | 1, 3, 5 | Restricted Syndrome Decoding | Candidate |
 | **LMS** | RFC 8554 | — | Hash-based (stateful) | Standardized |
 | **XMSS** | RFC 8391 | — | Hash-based (stateful) | Standardized |
 
-Algorithms marked experimental are built but known not to work (see
-Known issues in [CHANGELOG.md](CHANGELOG.md)). `pqc_kem_new()` and
+Algorithms marked experimental are built but not verified (see Known
+issues in [CHANGELOG.md](CHANGELOG.md)); today that is SNOVA only. `pqc_kem_new()` and
 `pqc_sig_new()` return NULL for them, and the algorithm lists leave them
 out, unless the caller opts in with `pqc_set_experimental(1)` or
 `PQC_ENABLE_EXPERIMENTAL=1`. Never do that in production.
@@ -880,15 +880,17 @@ this for the algorithms in [`tests/ct/ct_gate.txt`](tests/ct/ct_gate.txt):
   share the signing code but take too long under Valgrind for every
   commit)
 
-Streamlined NTRU Prime reproduces its official known-answer tests but
-is not yet in the gate: it has not been through a ctgrind run. Its key
-generation retries until a random g is invertible mod 3, a branch on
-secret-derived data that ctgrind can be expected to report; it reveals
-only how many candidates were discarded. The remaining families are not
-yet functionally correct, so a timing result for them would mean
-nothing; they are hidden unless the caller opts in with
-`pqc_set_experimental(1)`. See the Known issues in
-[CHANGELOG.md](CHANGELOG.md).
+Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA, UOV and CROSS
+reproduce their official known-answer tests but are not yet in the gate.
+Some of what ctgrind reports for them is defined by the algorithms:
+rejection loops that retry key generation (Streamlined NTRU Prime retries
+until a random g is invertible mod 3; Falcon retries f and g) or signing,
+which reveal only how many candidates were discarded. Each needs those
+sites annotated, and anything else fixed, before it can join the gate.
+FN-DSA had one real leak, a compiler-introduced branch in `fpr_floor()`
+on the Gaussian sampler's secret centre, which is now fixed (see
+[`src/core/sig/fndsa/README.md`](src/core/sig/fndsa/README.md)). SNOVA's
+reference code is not constant time, and SNOVA is experimental.
 
 A clean ctgrind run covers the code paths it exercised, in the build it
 ran (gcc -O2, x86-64). It does not see variable-time CPU instructions,
@@ -1104,7 +1106,7 @@ libpqc-dyber/
 ### What's the difference between libpqc-dyber and liboqs?
 
 Both implement post-quantum algorithms, but libpqc-dyber:
-- Is not a fork of liboqs; most code is written from the specifications, and ML-KEM, ML-DSA, HQC and Streamlined NTRU Prime build on the public-domain reference implementations (see Provenance above)
+- Is not a fork of liboqs; most code is written from the specifications, ML-KEM and ML-DSA are adapted from the pq-crystals reference code, and the other non-NIST-standard families are their designers' reference implementations (see Provenance above)
 - Uses NIST FIPS standard names (ML-KEM, ML-DSA, etc.)
 - Provides 20 language bindings (CI tests C++, C#, Go, Rust, Java, Python, JavaScript/TypeScript and the CLI)
 - Has zero external dependencies
@@ -1137,26 +1139,31 @@ vectors and interoperate with OpenSSL.
 ³ H20 and H25 cannot generate keys: signing rebuilds the whole 2^h-leaf tree,
 and there is no room in the secret key for cached traversal state.
 
-FN-DSA, MAYO and SNOVA were previously listed here and have been removed —
-FN-DSA key generation fails, MAYO signatures do not verify, and SNOVA is
-still experimental (see the note under the size tables).
+FN-DSA is not recommended here until FIPS 206 is final: it implements
+Falcon round 3, and its keys and signatures will change. MAYO, UOV, CROSS
+and SNOVA are candidates in NIST's additional-signature process and may
+still change; SNOVA is experimental.
 
 ### Is this production-ready?
 
-As of 0.3.0, CI checks ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA
-(FIPS 205) against NIST's ACVP test vectors, and ML-DSA and SLH-DSA
-against OpenSSL 3.5 in both directions; BIKE reproduces its official
-round 4 known-answer tests, as of 0.3.1 HQC reproduces the official
-HQC v5.1 known-answer tests, and Streamlined NTRU Prime (sntrup761 to
-sntrup1277) reproduces the official NIST round-3 known-answer tests. The
-hash layer and the classical hybrid primitives are checked against
-published vectors, and these algorithms, except Streamlined NTRU Prime,
-are checked for constant-time execution (see Security). Passing NIST's
-test vectors is not the same as a CAVP or CMVP certificate: the library
-has not been through formal validation.
+CI checks:
+- ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) against
+  NIST's ACVP test vectors, and ML-DSA and SLH-DSA against OpenSSL 3.5 in
+  both directions;
+- HQC, BIKE, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA
+  (Falcon round 3), MAYO, UOV, CROSS and SNOVA (two of its three sets)
+  against every vector of their official known-answer files;
+- LMS against RFC 8554 and XMSS against an RFC 8391 vector;
+- the hash layer and the classical hybrid primitives against published
+  vectors, including Project Wycheproof.
 
-The remaining algorithms are incomplete; see "Known issues" in CHANGELOG.md
-for the specific list.
+Constant-time execution is checked for the algorithms in the ctgrind gate
+(see Security). Passing these vectors is not the same as a CAVP or CMVP
+certificate: the library has not been through formal validation; see
+[docs/assurance/](docs/assurance/) for the plan.
+
+FrodoKEM is not yet checked against its known-answer files, and SNOVA is
+experimental; see "Known issues" in CHANGELOG.md.
 
 ### How do I report a security vulnerability?
 

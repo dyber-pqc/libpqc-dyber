@@ -110,6 +110,17 @@
       "paths": [
         "src/core/sig/snova/ref/aes"
       ]
+    },
+    {
+      "name": "mayo-c",
+      "version": "round2",
+      "supplier": "MAYO team",
+      "download": "https://github.com/PQCMayo/MAYO-C/archive/refs/tags/round2.tar.gz",
+      "license": "Apache-2.0 AND MIT",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/mayo/ref"
+      ]
     }
   ]
 }

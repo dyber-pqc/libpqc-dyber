@@ -18,6 +18,12 @@
  * Experimental algorithms are known not to work and are hidden from users
  * by default. They are listed as skipped unless PQC_TEST_EXPERIMENTAL=1,
  * in which case they are run and reported but cannot fail the test.
+ *
+ * Classic McEliece key generation takes seconds even optimised (up to a
+ * minute in a Debug build), so it gets one trial instead of TRIALS, and
+ * PQC_TEST_SKIP_SLOW_KEYGEN=1 skips it: the MemorySanitizer and Valgrind
+ * jobs set that, since at their slowdown it would take most of an hour.
+ * test_kat_mceliece_* exercise it in full under ASan and UBSan.
  */
 
 #include <stdio.h>
@@ -27,14 +33,19 @@
 
 #define TRIALS 3
 
+static int slow_keygen(const char *name)
+{
+    return strncmp(name, "Classic-McEliece-", 17) == 0;
+}
+
 static int env_flag(const char *name)
 {
     const char *v = getenv(name);
     return v && v[0] && strcmp(v, "0") != 0;
 }
 
-/* Returns the number of trials (out of TRIALS) that passed. */
-static int run_kem(const char *name, int *errors)
+/* Returns the number of trials (out of `trials`) that passed. */
+static int run_kem(const char *name, int trials, int *errors)
 {
     PQC_KEM *kem = pqc_kem_new(name);
     if (!kem) {
@@ -62,7 +73,7 @@ static int run_kem(const char *name, int *errors)
         goto out;
     }
 
-    for (int t = 0; t < TRIALS; t++) {
+    for (int t = 0; t < trials; t++) {
         pqc_status_t rc;
 
         if ((rc = pqc_kem_keygen(kem, pk, sk)) != PQC_OK) {
@@ -96,7 +107,7 @@ static int run_kem(const char *name, int *errors)
         passed++;
     }
 
-    if (passed == TRIALS)
+    if (passed == trials)
         printf("  PASS: %s (pk=%zu sk=%zu ct=%zu ss=%zu)\n",
                name, pk_len, sk_len, ct_len, ss_len);
 
@@ -112,6 +123,7 @@ int main(void)
     pqc_set_experimental(1); /* enumerate everything that is registered */
 
     int run_experimental = env_flag("PQC_TEST_EXPERIMENTAL");
+    int skip_slow = env_flag("PQC_TEST_SKIP_SLOW_KEYGEN");
     int count = pqc_kem_algorithm_count();
     int tested = 0, skipped = 0, failures = 0;
 
@@ -130,20 +142,27 @@ int main(void)
                 skipped++;
                 continue;
             }
-            int ok = run_kem(name, &errors);
+            int ok = run_kem(name, TRIALS, &errors);
             printf("  INFO: %s (experimental) %d/%d trials passed\n",
                    name, ok, TRIALS);
             continue;
         }
+        if (slow_keygen(name) && skip_slow) {
+            printf("  SKIP: %s (slow key generation; "
+                   "PQC_TEST_SKIP_SLOW_KEYGEN is set)\n", name);
+            skipped++;
+            continue;
+        }
 
+        int trials = slow_keygen(name) ? 1 : TRIALS;
         tested++;
-        if (run_kem(name, &errors) != TRIALS || errors) {
+        if (run_kem(name, trials, &errors) != trials || errors) {
             fprintf(stderr, "  FAIL: %s\n", name);
             failures++;
         }
     }
 
-    printf("\n%d tested, %d experimental skipped, %d failed\n",
+    printf("\n%d tested, %d skipped, %d failed\n",
            tested, skipped, failures);
     if (tested == 0) {
         fprintf(stderr, "FAIL: no KEM was tested\n");

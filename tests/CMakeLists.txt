@@ -7,7 +7,8 @@ add_executable(test_kem unit/test_kem_all.c)
 target_link_libraries(test_kem PRIVATE pqc_static)
 target_include_directories(test_kem PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_kem COMMAND test_kem)
-set_tests_properties(test_kem PROPERTIES TIMEOUT 120)
+# Classic McEliece key generation makes this slow in unoptimised builds.
+set_tests_properties(test_kem PROPERTIES TIMEOUT 1800)
 
 add_executable(test_sig unit/test_sig_all.c)
 target_link_libraries(test_sig PRIVATE pqc_static)
