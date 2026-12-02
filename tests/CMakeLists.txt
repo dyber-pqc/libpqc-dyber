@@ -283,9 +283,11 @@ if(PQC_ENABLE_HYBRID)
              COMMAND test_kat_tls_hybrid
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/mlkem_acvp.txt
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/wycheproof)
+    # test_kat_tls_hybrid does about 900 ML-KEM-768 decapsulations: under
+    # a second in a Release build, about 200 s under MemorySanitizer.
     set_tests_properties(test_kat_xwing test_kat_composite_mldsa
                          test_kat_tls_hybrid PROPERTIES
-        TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
+        TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
 # Security audit regression tests.
