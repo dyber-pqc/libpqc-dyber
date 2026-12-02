@@ -227,6 +227,33 @@ if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
         TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
+# Reserve-then-sign API for LMS and XMSS (pqc_sig_stateful_*, see
+# docs/stateful-signatures.md), and the file-backed example built from
+# docs/examples/stateful_sign_file.c, run in a scratch directory. Each LMS
+# or XMSS signature rebuilds a 2^10-leaf tree, so both are slow under
+# MemorySanitizer; their names start with "test_sig", which the MSan jobs
+# in ci.yml and security.yml already exclude (as for test_kat_stateful_hbs).
+if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
+    add_executable(test_sig_stateful unit/test_sig_stateful.c)
+    target_link_libraries(test_sig_stateful PRIVATE pqc_static)
+    target_include_directories(test_sig_stateful PRIVATE ${PQC_INCLUDE_DIRS})
+    add_test(NAME test_sig_stateful COMMAND test_sig_stateful)
+    # About 3 minutes in an MSVC Debug build (16 signatures, 2 keygens).
+    set_tests_properties(test_sig_stateful PROPERTIES
+        TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+    add_executable(stateful_sign_file ../docs/examples/stateful_sign_file.c)
+    target_link_libraries(stateful_sign_file PRIVATE pqc_static)
+    target_include_directories(stateful_sign_file PRIVATE ${PQC_INCLUDE_DIRS})
+    set(PQC_STATEFUL_EXAMPLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/stateful_example)
+    file(MAKE_DIRECTORY ${PQC_STATEFUL_EXAMPLE_DIR})
+    add_test(NAME test_sig_stateful_example
+             COMMAND stateful_sign_file --self-test
+             WORKING_DIRECTORY ${PQC_STATEFUL_EXAMPLE_DIR})
+    set_tests_properties(test_sig_stateful_example PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77)
+endif()
+
 # LMS verification against the RFC 8554 Appendix F test cases
 # (tests/kat/lms_rfc8554.txt). Calls the internal lms_verify_impl(), so it
 # needs the source tree and LMS compiled in. Labelled "kat".

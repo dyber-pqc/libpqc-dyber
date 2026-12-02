@@ -59,6 +59,7 @@ pqc_status_string(pqc_status_t status)
     case PQC_ERROR_BUFFER_TOO_SMALL:      return "buffer too small";
     case PQC_ERROR_INTERNAL:              return "internal error";
     case PQC_ERROR_STATE_EXHAUSTED:       return "stateful signature state exhausted";
+    case PQC_ERROR_STATE_PERSIST_FAILED:  return "stateful signature state could not be persisted";
     default:                              return "unknown error";
     }
 }

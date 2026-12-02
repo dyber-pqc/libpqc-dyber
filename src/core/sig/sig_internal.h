@@ -47,6 +47,20 @@ typedef struct {
                                const uint8_t *ctx, size_t ctxlen,
                                const uint8_t *sig, size_t siglen,
                                const uint8_t *pk);
+    /*
+     * Stateful schemes only (NULL otherwise): read and write the index of
+     * the next one-time key in a secret key, for pqc_sig_stateful_*.
+     *
+     * sk_get_index checks that sk belongs to this parameter set
+     * (PQC_ERROR_INVALID_KEY if not) and sets *index to the stored index
+     * and *max_signatures to the number of one-time keys; an index equal
+     * to *max_signatures is a valid, exhausted key.
+     *
+     * sk_set_index stores index, which must be at most max_signatures.
+     */
+    pqc_status_t (*sk_get_index)(const uint8_t *sk, uint64_t *index,
+                                 uint64_t *max_signatures);
+    pqc_status_t (*sk_set_index)(uint8_t *sk, uint64_t index);
 } pqc_sig_vtable_t;
 
 struct pqc_sig_s {

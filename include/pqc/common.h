@@ -45,6 +45,8 @@ typedef enum {
     PQC_ERROR_BUFFER_TOO_SMALL = -9,
     PQC_ERROR_INTERNAL = -10,
     PQC_ERROR_STATE_EXHAUSTED = -11,
+    /* A stateful-signature persist callback failed; nothing was signed. */
+    PQC_ERROR_STATE_PERSIST_FAILED = -12,
 } pqc_status_t;
 
 PQC_API const char *pqc_status_string(pqc_status_t status);

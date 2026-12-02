@@ -477,6 +477,41 @@ static pqc_status_t xmss_verify_impl(const uint8_t *msg, size_t msglen,
 }
 
 /* ------------------------------------------------------------------ */
+/* Secret key index access, for pqc_sig_stateful_* (sig_stateful.c).    */
+/* The index is that of the next unused WOTS+ key.  A key stored by a   */
+/* reservation can hold 2^h: valid, and exhausted.                      */
+/* ------------------------------------------------------------------ */
+
+static pqc_status_t xmss_sk_get_index_impl(const uint8_t *sk, int h,
+                                           uint32_t oid, uint64_t *index,
+                                           uint64_t *max_signatures)
+{
+    const uint32_t num_leaves = (uint32_t)1 << h;
+    uint32_t idx;
+
+    if (xmss_load_u32(sk + 136) != oid ||
+        xmss_load_u32(sk + 132) != (uint32_t)h) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+    idx = xmss_load_u32(sk);
+    if (idx > num_leaves) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+    *index = idx;
+    *max_signatures = num_leaves;
+    return PQC_OK;
+}
+
+static pqc_status_t xmss_sk_set_index_impl(uint8_t *sk, int h, uint64_t index)
+{
+    if (index > ((uint64_t)1 << h)) {
+        return PQC_ERROR_INVALID_ARGUMENT;
+    }
+    xmss_store_u32(sk, (uint32_t)index);
+    return PQC_OK;
+}
+
+/* ------------------------------------------------------------------ */
 /* Per-height dispatch                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -493,7 +528,15 @@ static pqc_status_t name##_sign_stateful(uint8_t *sig, size_t *siglen,       \
                                           const uint8_t *msg, size_t msglen,  \
                                           uint8_t *sk)                        \
 { return xmss_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height),    \
-                                 (oid)); }
+                                 (oid)); }                                    \
+                                                                              \
+static pqc_status_t name##_sk_get_index(const uint8_t *sk, uint64_t *index,  \
+                                         uint64_t *max_signatures)            \
+{ return xmss_sk_get_index_impl(sk, (height), (oid), index,                 \
+                                max_signatures); }                            \
+                                                                              \
+static pqc_status_t name##_sk_set_index(uint8_t *sk, uint64_t index)         \
+{ return xmss_sk_set_index_impl(sk, (height), index); }
 
 XMSS_DEFINE_OPS(xmss_sha2_10_256, 10, PQC_XMSS_OID_SHA2_10_256)
 XMSS_DEFINE_OPS(xmss_sha2_16_256, 16, PQC_XMSS_OID_SHA2_16_256)
@@ -515,6 +558,8 @@ static const pqc_sig_vtable_t xmss_sha2_10_256_vtable = {
     .sign           = NULL,
     .verify         = xmss_sha2_10_256_verify,
     .sign_stateful  = xmss_sha2_10_256_sign_stateful,
+    .sk_get_index   = xmss_sha2_10_256_sk_get_index,
+    .sk_set_index   = xmss_sha2_10_256_sk_set_index,
 };
 
 static const pqc_sig_vtable_t xmss_sha2_16_256_vtable = {
@@ -529,6 +574,8 @@ static const pqc_sig_vtable_t xmss_sha2_16_256_vtable = {
     .sign           = NULL,
     .verify         = xmss_sha2_16_256_verify,
     .sign_stateful  = xmss_sha2_16_256_sign_stateful,
+    .sk_get_index   = xmss_sha2_16_256_sk_get_index,
+    .sk_set_index   = xmss_sha2_16_256_sk_set_index,
 };
 
 static const pqc_sig_vtable_t xmss_sha2_20_256_vtable = {
@@ -543,6 +590,8 @@ static const pqc_sig_vtable_t xmss_sha2_20_256_vtable = {
     .sign           = NULL,
     .verify         = xmss_sha2_20_256_verify,
     .sign_stateful  = xmss_sha2_20_256_sign_stateful,
+    .sk_get_index   = xmss_sha2_20_256_sk_get_index,
+    .sk_set_index   = xmss_sha2_20_256_sk_set_index,
 };
 
 /* ------------------------------------------------------------------ */

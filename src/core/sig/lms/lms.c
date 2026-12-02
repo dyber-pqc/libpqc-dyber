@@ -307,6 +307,43 @@ pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
 }
 
 /* ------------------------------------------------------------------ */
+/* Secret key index access, for pqc_sig_stateful_* (sig_stateful.c).    */
+/* q is the index of the next unused LM-OTS key.  A key stored by a     */
+/* reservation can hold q == 2^h: valid, and exhausted.                 */
+/* ------------------------------------------------------------------ */
+
+static pqc_status_t lms_sk_get_index_impl(const uint8_t *sk, int h,
+                                          uint32_t expected_lms_type,
+                                          uint64_t *index,
+                                          uint64_t *max_signatures)
+{
+    const uint32_t num_leaves = (uint32_t)1 << h;
+    uint32_t q;
+
+    if (lms_load_u32(sk + 52) != expected_lms_type ||
+        lms_load_u32(sk + 56) != PQC_LMOTS_SHA256_N32_W8 ||
+        lms_load_u32(sk + 60) != (uint32_t)h) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+    q = lms_load_u32(sk + 48);
+    if (q > num_leaves) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+    *index = q;
+    *max_signatures = num_leaves;
+    return PQC_OK;
+}
+
+static pqc_status_t lms_sk_set_index_impl(uint8_t *sk, int h, uint64_t index)
+{
+    if (index > ((uint64_t)1 << h)) {
+        return PQC_ERROR_INVALID_ARGUMENT;
+    }
+    lms_store_u32(sk + 48, (uint32_t)index);
+    return PQC_OK;
+}
+
+/* ------------------------------------------------------------------ */
 /* Per-height dispatch                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -324,7 +361,15 @@ static pqc_status_t name##_sign_stateful(uint8_t *sig, size_t *siglen,       \
                                           const uint8_t *msg, size_t msglen,  \
                                           uint8_t *sk)                        \
 { return lms_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height),      \
-                                (lms_type_id)); }
+                                (lms_type_id)); }                             \
+                                                                              \
+static pqc_status_t name##_sk_get_index(const uint8_t *sk, uint64_t *index,  \
+                                         uint64_t *max_signatures)            \
+{ return lms_sk_get_index_impl(sk, (height), (lms_type_id), index,          \
+                               max_signatures); }                             \
+                                                                              \
+static pqc_status_t name##_sk_set_index(uint8_t *sk, uint64_t index)         \
+{ return lms_sk_set_index_impl(sk, (height), index); }
 
 LMS_DEFINE_OPS(lms_sha256_h10, 10, PQC_LMS_SHA256_M32_H10)
 LMS_DEFINE_OPS(lms_sha256_h15, 15, PQC_LMS_SHA256_M32_H15)
@@ -347,6 +392,8 @@ static const pqc_sig_vtable_t lms_sha256_h10_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h10_verify,
     .sign_stateful  = lms_sha256_h10_sign_stateful,
+    .sk_get_index   = lms_sha256_h10_sk_get_index,
+    .sk_set_index   = lms_sha256_h10_sk_set_index,
 };
 
 static const pqc_sig_vtable_t lms_sha256_h15_vtable = {
@@ -361,6 +408,8 @@ static const pqc_sig_vtable_t lms_sha256_h15_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h15_verify,
     .sign_stateful  = lms_sha256_h15_sign_stateful,
+    .sk_get_index   = lms_sha256_h15_sk_get_index,
+    .sk_set_index   = lms_sha256_h15_sk_set_index,
 };
 
 static const pqc_sig_vtable_t lms_sha256_h20_vtable = {
@@ -375,6 +424,8 @@ static const pqc_sig_vtable_t lms_sha256_h20_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h20_verify,
     .sign_stateful  = lms_sha256_h20_sign_stateful,
+    .sk_get_index   = lms_sha256_h20_sk_get_index,
+    .sk_set_index   = lms_sha256_h20_sk_set_index,
 };
 
 static const pqc_sig_vtable_t lms_sha256_h25_vtable = {
@@ -389,6 +440,8 @@ static const pqc_sig_vtable_t lms_sha256_h25_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h25_verify,
     .sign_stateful  = lms_sha256_h25_sign_stateful,
+    .sk_get_index   = lms_sha256_h25_sk_get_index,
+    .sk_set_index   = lms_sha256_h25_sk_set_index,
 };
 
 /* ------------------------------------------------------------------ */
