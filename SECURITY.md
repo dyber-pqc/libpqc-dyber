@@ -35,6 +35,13 @@ What CI verifies:
 - Published known-answer vectors for the hash layer (FIPS 180-4, FIPS 202,
   RFC 4231) and for the classical primitives used by the hybrid schemes
   (RFC 7748, RFC 8032, RFC 6979, NIST CAVP)
+- The hybrids' classical primitives against Project Wycheproof: 518
+  X25519, 210 Ed25519, 262 ECDSA P-256 and 355 ECDH P-256 cases, including
+  invalid-curve and twist points, low-order points, non-canonical
+  encodings and signature malleability (`tests/kat/wycheproof/`)
+- LMS verification against the RFC 8554 Appendix F signatures, including
+  rejection of a valid signature whose LM-OTS type is not implemented, and
+  XMSS against an RFC 8391 key and signature reproduced byte for byte
 - Interoperability of ML-DSA and SLH-DSA with OpenSSL (3.5 or later), in
   both directions, for every parameter set, with and without a context
   string
@@ -55,9 +62,21 @@ What CI verifies:
 - BIKE against all 300 official round 4 known-answer vectors, and HQC
   against all 300 official v5.1 vectors, by regenerating the response
   files with NIST's DRBG (`tests/kat/`)
-- Round-trip tests, and a regression suite asserting the specific invariant
-  behind each previously reported defect
+- Round-trip and tamper tests for every algorithm that is not
+  experimental, found by enumeration rather than an allow-list: each KEM
+  must agree on the shared secret and not reproduce it from a modified
+  ciphertext; each signature scheme must reject a changed message,
+  signature, public key or truncated signature. A regression suite
+  asserts the specific invariant behind each previously reported defect.
 - Zero-warning builds, reproducible builds, and static analysis
+  (cppcheck, the Clang static analyzer, and CodeQL with the
+  security-extended queries)
+- Supply chain: every GitHub Action is pinned to a commit SHA and kept
+  current by Dependabot, workflow tokens are read-only unless a job needs
+  more, and the OpenSSF Scorecard runs weekly. Release archives ship with
+  a `SHA256SUMS` file and a signed build-provenance attestation; check a
+  download with
+  `gh attestation verify <file> --repo dyber-pqc/libpqc-dyber`.
 
 Design intent that CI does **not** yet verify:
 
@@ -65,7 +84,12 @@ Design intent that CI does **not** yet verify:
   functionally correct. They are hidden unless the caller opts in with
   `pqc_set_experimental(1)`.
 - Known-answer vectors for the post-quantum algorithms other than ML-KEM,
-  ML-DSA, SLH-DSA, BIKE and HQC.
+  ML-DSA, SLH-DSA, BIKE, HQC, LMS (verification) and XMSS (one RFC 8391
+  vector). FrodoKEM round-trips but is not yet checked against its KATs.
+- LMS key generation against RFC 8554 Test Case 2. LM-OTS private keys
+  are derived from H(I || q || SEED) rather than directly from SEED as in
+  RFC 8554 Appendix A, which is optional, so the RFC's public key for a
+  given SEED and I is not reproduced.
 - HashML-DSA / HashSLH-DSA (pre-hash signing), which is not implemented,
   and the internal and external-mu signing interfaces, which are not
   exposed, so their ACVP vectors cannot be run.

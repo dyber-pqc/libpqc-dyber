@@ -7,7 +7,9 @@ add_executable(test_kem unit/test_kem_all.c)
 target_link_libraries(test_kem PRIVATE pqc_static)
 target_include_directories(test_kem PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_kem COMMAND test_kem)
-set_tests_properties(test_kem PROPERTIES TIMEOUT 120)
+# Every non-experimental KEM, three key pairs each, plus tamper checks:
+# well over two minutes under ASan or MSan.
+set_tests_properties(test_kem PROPERTIES TIMEOUT 1800)
 
 add_executable(test_sig unit/test_sig_all.c)
 target_link_libraries(test_sig PRIVATE pqc_static)
@@ -121,6 +123,38 @@ if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
         TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
+# LMS verification against the RFC 8554 Appendix F test cases
+# (tests/kat/lms_rfc8554.txt). Calls the internal lms_verify_impl(), so it
+# needs the source tree and LMS compiled in. Labelled "kat".
+if(PQC_ENABLE_SIG_LMS)
+    add_executable(test_kat_lms_rfc8554 kat/test_kat_lms_rfc8554.c)
+    target_link_libraries(test_kat_lms_rfc8554 PRIVATE pqc_static)
+    target_include_directories(test_kat_lms_rfc8554 PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_lms_rfc8554
+             COMMAND test_kat_lms_rfc8554
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/lms_rfc8554.txt)
+    set_tests_properties(test_kat_lms_rfc8554 PROPERTIES
+        TIMEOUT 120 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
+# Project Wycheproof vectors for the hybrids' classical halves: X25519,
+# Ed25519, ECDSA P-256 and ECDH P-256 (tests/kat/wycheproof). Needs the
+# internal headers. Labelled "kat".
+if(PQC_ENABLE_HYBRID)
+    add_executable(test_kat_wycheproof kat/test_kat_wycheproof.c)
+    target_link_libraries(test_kat_wycheproof PRIVATE pqc_static)
+    target_include_directories(test_kat_wycheproof PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_wycheproof
+             COMMAND test_kat_wycheproof
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/wycheproof)
+    set_tests_properties(test_kat_wycheproof PROPERTIES
+        TIMEOUT 300 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
 # Security audit regression tests.
 # Needs the internal source tree for the address/parameter invariants.
 add_executable(test_security_audit unit/test_security_audit.c)
@@ -228,6 +262,10 @@ endif()
 # libFuzzer targets; see tests/fuzz/*.c for the input layouts. Each is also
 # registered as a short smoke test (a fixed number of runs from an empty
 # corpus) so that a fuzzer build that crashes immediately fails ctest.
+#
+# OSS-Fuzz and ClusterFuzzLite do not use these targets: .clusterfuzzlite/
+# build.sh builds the library and links the same sources with
+# $LIB_FUZZING_ENGINE.
 if(PQC_BUILD_FUZZERS)
     foreach(fz fuzz_sig_verify fuzz_kem)
         add_executable(${fz} fuzz/${fz}.c)

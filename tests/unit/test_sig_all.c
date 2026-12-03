@@ -3,7 +3,29 @@
  * Copyright (c) 2024-2026 Dyber, Inc.
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  *
- * Signature round-trip test for all enabled algorithms.
+ * Round-trip and tamper test for every registered signature scheme.
+ *
+ * Every algorithm that is not experimental (see pqc_set_experimental) must
+ * sign and verify, and verification must reject:
+ *   - a different message,
+ *   - the signature with one bit flipped (three positions),
+ *   - the public key with one bit flipped,
+ *   - the signature truncated by one byte.
+ * A stateful scheme must also advance its secret key: a second signature
+ * must verify and differ from the first.
+ *
+ * There is no allow-list: an algorithm is covered the moment it is
+ * registered, and the only way to leave it out is to mark it experimental.
+ *
+ * Exceptions, each printed when it applies:
+ *   - Experimental algorithms are known not to work and are hidden from
+ *     users by default. They are skipped unless PQC_TEST_EXPERIMENTAL=1,
+ *     in which case they run and are reported but cannot fail the test.
+ *   - LARGE_TREE stateful parameter sets build 2^15 or more leaves per
+ *     key generation and per signature, which takes minutes; they run
+ *     when PQC_TEST_LARGE_TREES=1. A key generation that returns
+ *     PQC_ERROR_NOT_SUPPORTED is reported as a skip (LMS H20 and H25
+ *     cannot generate keys yet; see the README).
  */
 
 #include <stdio.h>
@@ -11,145 +33,215 @@
 #include <string.h>
 #include "pqc/pqc.h"
 
-static const uint8_t test_message[] = "libpqc-dyber test message for signature verification";
+static const uint8_t message[] =
+    "libpqc-dyber test message for signature verification";
+static const uint8_t other_message[] =
+    "libpqc-dyber test message for signature verificatioN";
 
-/*
- * Algorithms still under development -- skip to avoid test failures.
- * Remove entries as implementations are verified correct.
- */
-/*
- * Whitelist of verified signature algorithms.
- * Only test algorithms whose implementations have been validated.
- * Add more as each implementation is debugged and confirmed correct.
- */
-static const char *allow_list[] = {
-    /* ML-DSA: verified correct via FIPS 204 */
-    "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
-    /* Hybrids: classical halves verified against RFC 8032 and RFC 6979
-     * vectors in test_hybrid_classical.c */
-    "ML-DSA-65+Ed25519", "ML-DSA-87+P256",
-    /* SLH-DSA: verified correct via FIPS 205 (all 12 param sets) */
-    "SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128f",
-    "SLH-DSA-SHA2-192s", "SLH-DSA-SHA2-192f",
-    "SLH-DSA-SHA2-256s", "SLH-DSA-SHA2-256f",
-    "SLH-DSA-SHAKE-128s", "SLH-DSA-SHAKE-128f",
-    "SLH-DSA-SHAKE-192s", "SLH-DSA-SHAKE-192f",
-    "SLH-DSA-SHAKE-256s", "SLH-DSA-SHAKE-256f",
-    /* SPHINCS+: wrapper around SLH-DSA, verified */
-    "SPHINCS+-SHA2-128s", "SPHINCS+-SHA2-128f",
-    "SPHINCS+-SHA2-192s", "SPHINCS+-SHA2-192f",
-    "SPHINCS+-SHA2-256s", "SPHINCS+-SHA2-256f",
-    "SPHINCS+-SHAKE-128s", "SPHINCS+-SHAKE-128f",
-    "SPHINCS+-SHAKE-192s", "SPHINCS+-SHAKE-192f",
-    "SPHINCS+-SHAKE-256s", "SPHINCS+-SHAKE-256f",
-    NULL
+static const char *const LARGE_TREE[] = {
+    "LMS-SHA256-H15", "LMS-SHA256-H20", "LMS-SHA256-H25",
+    "XMSS-SHA2-16-256", "XMSS-SHA2-20-256", NULL
 };
 
-static int should_skip(const char *name) {
-    for (int i = 0; allow_list[i]; i++) {
-        if (strcmp(name, allow_list[i]) == 0)
-            return 0; /* on allow list = don't skip */
-    }
-    return 1; /* not on allow list = skip */
+enum { RESULT_PASS, RESULT_FAIL, RESULT_SKIP };
+
+static int env_flag(const char *name)
+{
+    const char *v = getenv(name);
+    return v && v[0] && strcmp(v, "0") != 0;
 }
 
-static int test_sig_roundtrip(const char *alg_name) {
-    if (should_skip(alg_name)) {
-        printf("  SKIP: %s (under development)\n", alg_name);
-        return 0;
+static int in_list(const char *name, const char *const *list)
+{
+    for (int i = 0; list[i]; i++)
+        if (strcmp(name, list[i]) == 0)
+            return 1;
+    return 0;
+}
+
+static pqc_status_t do_sign(const PQC_SIG *sig, uint8_t *out, size_t *len,
+                            const uint8_t *msg, size_t msglen, uint8_t *sk)
+{
+    if (pqc_sig_is_stateful(sig))
+        return pqc_sig_sign_stateful(sig, out, len, msg, msglen, sk);
+    return pqc_sig_sign(sig, out, len, msg, msglen, sk);
+}
+
+/* Must be rejected; returns 1 (and reports) if it was accepted. */
+static int accepted(const PQC_SIG *sig, const char *name, const char *what,
+                    const uint8_t *msg, size_t msglen,
+                    const uint8_t *s, size_t slen, const uint8_t *pk)
+{
+    if (pqc_sig_verify(sig, msg, msglen, s, slen, pk) == PQC_OK) {
+        fprintf(stderr, "  %s: verify accepted %s\n", name, what);
+        return 1;
     }
-    PQC_SIG *sig = pqc_sig_new(alg_name);
+    return 0;
+}
+
+static int run_sig(const char *name)
+{
+    PQC_SIG *sig = pqc_sig_new(name);
     if (!sig) {
-        fprintf(stderr, "  SKIP: %s (not available)\n", alg_name);
-        return 0;
+        fprintf(stderr, "  %s: registered but pqc_sig_new() returned NULL\n",
+                name);
+        return RESULT_FAIL;
     }
 
     size_t pk_len = pqc_sig_public_key_size(sig);
     size_t sk_len = pqc_sig_secret_key_size(sig);
-    size_t max_sig_len = pqc_sig_max_signature_size(sig);
+    size_t max_len = pqc_sig_max_signature_size(sig);
+    int stateful = pqc_sig_is_stateful(sig);
 
     uint8_t *pk = calloc(1, pk_len);
     uint8_t *sk = calloc(1, sk_len);
-    uint8_t *signature = calloc(1, max_sig_len);
-    size_t sig_len = 0;
-
-    if (!pk || !sk || !signature) {
-        fprintf(stderr, "  FAIL: %s (allocation failed)\n", alg_name);
-        goto fail;
-    }
-
+    uint8_t *s1 = calloc(1, max_len);
+    uint8_t *s2 = calloc(1, max_len);
+    size_t len1 = max_len, len2 = max_len;
+    int result = RESULT_FAIL, bad = 0;
     pqc_status_t rc;
 
+    if (!pk || !sk || !s1 || !s2) {
+        fprintf(stderr, "  %s: allocation failed\n", name);
+        goto out;
+    }
+
     rc = pqc_sig_keygen(sig, pk, sk);
-    if (rc != PQC_OK) {
-        fprintf(stderr, "  FAIL: %s keygen returned %d\n", alg_name, rc);
-        goto fail;
-    }
-
-    if (pqc_sig_is_stateful(sig)) {
-        rc = pqc_sig_sign_stateful(sig, signature, &sig_len,
-                                    test_message, sizeof(test_message), sk);
-    } else {
-        rc = pqc_sig_sign(sig, signature, &sig_len,
-                          test_message, sizeof(test_message), sk);
+    if (rc == PQC_ERROR_NOT_SUPPORTED) {
+        printf("  SKIP: %s (key generation not supported)\n", name);
+        result = RESULT_SKIP;
+        goto out;
     }
     if (rc != PQC_OK) {
-        fprintf(stderr, "  FAIL: %s sign returned %d\n", alg_name, rc);
-        goto fail;
+        fprintf(stderr, "  %s: keygen returned %d\n", name, rc);
+        goto out;
     }
 
-    rc = pqc_sig_verify(sig, test_message, sizeof(test_message),
-                         signature, sig_len, pk);
+    rc = do_sign(sig, s1, &len1, message, sizeof(message), sk);
     if (rc != PQC_OK) {
-        fprintf(stderr, "  FAIL: %s verify returned %d\n", alg_name, rc);
-        goto fail;
+        fprintf(stderr, "  %s: sign returned %d\n", name, rc);
+        goto out;
+    }
+    if (len1 == 0 || len1 > max_len) {
+        fprintf(stderr, "  %s: signature length %zu not in (0, %zu]\n",
+                name, len1, max_len);
+        goto out;
+    }
+    rc = pqc_sig_verify(sig, message, sizeof(message), s1, len1, pk);
+    if (rc != PQC_OK) {
+        fprintf(stderr, "  %s: verify returned %d\n", name, rc);
+        goto out;
     }
 
-    /* Verify that a wrong message fails */
-    uint8_t wrong_msg[] = "wrong message";
-    rc = pqc_sig_verify(sig, wrong_msg, sizeof(wrong_msg),
-                         signature, sig_len, pk);
-    if (rc == PQC_OK) {
-        fprintf(stderr, "  FAIL: %s verify accepted wrong message\n", alg_name);
-        goto fail;
+    bad |= accepted(sig, name, "a different message", other_message,
+                    sizeof(other_message), s1, len1, pk);
+
+    static const int sig_pos[3] = { 0, 1, 2 }; /* start, middle, end */
+    for (int k = 0; k < 3; k++) {
+        size_t pos = sig_pos[k] == 0 ? 0
+                   : sig_pos[k] == 1 ? len1 / 2 : len1 - 1;
+        char what[96];
+        s1[pos] ^= 0x01;
+        snprintf(what, sizeof(what), "a signature with byte %zu changed", pos);
+        bad |= accepted(sig, name, what, message, sizeof(message),
+                        s1, len1, pk);
+        s1[pos] ^= 0x01;
     }
 
-    printf("  PASS: %s (pk=%zu sk=%zu sig=%zu/%zu)%s\n",
-           alg_name, pk_len, sk_len, sig_len, max_sig_len,
-           pqc_sig_is_stateful(sig) ? " [stateful]" : "");
+    pk[pk_len / 2] ^= 0x01;
+    bad |= accepted(sig, name, "a public key with one bit changed",
+                    message, sizeof(message), s1, len1, pk);
+    pk[pk_len / 2] ^= 0x01;
 
-    free(pk); free(sk); free(signature);
+    bad |= accepted(sig, name, "a signature truncated by one byte",
+                    message, sizeof(message), s1, len1 - 1, pk);
+
+    if (stateful) {
+        rc = do_sign(sig, s2, &len2, message, sizeof(message), sk);
+        if (rc != PQC_OK) {
+            fprintf(stderr, "  %s: second stateful sign returned %d\n",
+                    name, rc);
+            goto out;
+        }
+        if (pqc_sig_verify(sig, message, sizeof(message), s2, len2, pk)
+                != PQC_OK) {
+            fprintf(stderr, "  %s: second stateful signature does not "
+                            "verify\n", name);
+            bad = 1;
+        }
+        if (len1 == len2 && memcmp(s1, s2, len1) == 0) {
+            fprintf(stderr, "  %s: second stateful signature is identical "
+                            "to the first (state did not advance)\n", name);
+            bad = 1;
+        }
+    }
+
+    if (!bad) {
+        printf("  PASS: %s (pk=%zu sk=%zu sig=%zu/%zu)%s\n",
+               name, pk_len, sk_len, len1, max_len,
+               stateful ? " [stateful]" : "");
+        result = RESULT_PASS;
+    }
+
+out:
+    free(pk); free(sk); free(s1); free(s2);
     pqc_sig_free(sig);
-    return 0;
-
-fail:
-    free(pk); free(sk); free(signature);
-    pqc_sig_free(sig);
-    return 1;
+    return result;
 }
 
-int main(void) {
+int main(void)
+{
     pqc_init();
-    /* Also exercise the algorithms that are hidden by default as
-     * experimental (known not to work): bounds and memory safety
-     * still matter for them. */
-    pqc_set_experimental(1);
+    pqc_set_experimental(1); /* enumerate everything that is registered */
 
-    printf("libpqc-dyber Signature Tests\n");
-    printf("============================\n");
-
-    int failures = 0;
+    int run_experimental = env_flag("PQC_TEST_EXPERIMENTAL");
+    int run_large = env_flag("PQC_TEST_LARGE_TREES");
     int count = pqc_sig_algorithm_count();
+    int tested = 0, skipped = 0, failures = 0;
 
-    printf("Testing %d signature algorithms:\n\n", count);
+    printf("libpqc-dyber signature round-trip and tamper tests\n");
+    printf("==================================================\n");
+    printf("%d registered signature schemes\n\n", count);
 
     for (int i = 0; i < count; i++) {
         const char *name = pqc_sig_algorithm_name(i);
-        failures += test_sig_roundtrip(name);
+
+        if (pqc_sig_is_experimental(name)) {
+            if (!run_experimental) {
+                printf("  SKIP: %s (experimental; PQC_TEST_EXPERIMENTAL=1 "
+                       "runs it)\n", name);
+                skipped++;
+                continue;
+            }
+            int r = run_sig(name);
+            printf("  INFO: %s (experimental) %s\n", name,
+                   r == RESULT_PASS ? "passed" : "did not pass");
+            continue;
+        }
+        if (in_list(name, LARGE_TREE) && !run_large) {
+            printf("  SKIP: %s (large tree; PQC_TEST_LARGE_TREES=1 runs it)\n",
+                   name);
+            skipped++;
+            continue;
+        }
+
+        int r = run_sig(name);
+        if (r == RESULT_SKIP) {
+            skipped++;
+        } else {
+            tested++;
+            if (r == RESULT_FAIL) {
+                fprintf(stderr, "  FAIL: %s\n", name);
+                failures++;
+            }
+        }
     }
 
-    printf("\n%d/%d algorithms tested, %d failures\n",
-           count, count, failures);
+    printf("\n%d tested, %d skipped, %d failed\n", tested, skipped, failures);
+    if (tested == 0) {
+        fprintf(stderr, "FAIL: no signature scheme was tested\n");
+        failures++;
+    }
 
     pqc_cleanup();
     return failures > 0 ? 1 : 0;

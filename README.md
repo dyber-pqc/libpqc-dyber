@@ -9,6 +9,8 @@
 
 <p align="center">
   <a href="https://github.com/dyber-pqc/libpqc-dyber/actions/workflows/ci.yml"><img src="https://github.com/dyber-pqc/libpqc-dyber/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/dyber-pqc/libpqc-dyber/actions/workflows/codeql.yml"><img src="https://github.com/dyber-pqc/libpqc-dyber/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/dyber-pqc/libpqc-dyber"><img src="https://api.scorecard.dev/projects/github.com/dyber-pqc/libpqc-dyber/badge" alt="OpenSSF Scorecard"></a>
   <a href="LICENSE-APACHE"><img src="https://img.shields.io/badge/license-Apache%202.0%2FMIT-blue.svg" alt="License"></a>
   <a href="https://github.com/dyber-pqc/libpqc-dyber/releases"><img src="https://img.shields.io/github/v/release/dyber-pqc/libpqc-dyber" alt="Release"></a>
   <img src="https://img.shields.io/badge/C11-standard-green.svg" alt="C11">
@@ -204,8 +206,8 @@ out, unless the caller opts in with `pqc_set_experimental(1)` or
 | CROSS | RSDP-128-fast | 1 | 77 B | 32 B | 12,912 B |
 | CROSS | RSDP-192-fast | 3 | 115 B | 48 B | 23,220 B |
 | CROSS | RSDP-256-fast | 5 | 153 B | 64 B | 37,088 B |
-| LMS | SHA256-H10 | — | 56 B | 64 B | 2,644 B |
-| LMS | SHA256-H20 | — | 56 B | 64 B | 5,380 B |
+| LMS | SHA256-H10 | — | 56 B | 64 B | 1,452 B |
+| LMS | SHA256-H20 | — | 56 B | 64 B | 1,772 B |
 | XMSS | SHA2-10-256 | — | 68 B | 2,573 B | 2,500 B |
 | XMSS | SHA2-20-256 | — | 68 B | 2,573 B | 2,820 B |
 

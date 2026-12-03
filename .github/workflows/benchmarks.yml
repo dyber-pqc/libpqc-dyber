@@ -67,7 +67,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
@@ -88,7 +88,7 @@ jobs:
 
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows' && matrix.compiler == 'msvc'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure (Unix)
         if: runner.os != 'Windows'
@@ -110,7 +110,7 @@ jobs:
 
       - name: Setup MSVC for Clang (Windows)
         if: runner.os == 'Windows' && matrix.compiler == 'clang'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Configure (Windows Clang)
         if: runner.os == 'Windows' && matrix.compiler == 'clang'
@@ -150,7 +150,7 @@ jobs:
       # ---- Upload artifacts ----
 
       - name: Upload benchmark results (CSV)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: benchmarks-${{ matrix.os }}-${{ matrix.compiler }}-csv
           path: bench_results.csv
@@ -186,12 +186,12 @@ jobs:
 
     steps:
       - name: Checkout the PR (merge commit)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: head
 
       - name: Checkout the base commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
@@ -300,14 +300,14 @@ jobs:
 
       - name: Post benchmark comparison as PR comment
         if: github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
         with:
           header: benchmark-results
           path: benchmark_summary.md
 
       - name: Upload the four runs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: regression-check-runs
           path: run*.csv
@@ -329,10 +329,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Download all benchmark results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: results/
 
@@ -358,7 +358,7 @@ jobs:
           done
 
       - name: Upload combined benchmark history
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: benchmark-history-${{ github.sha }}
           path: |

@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `test_kat_wycheproof` (label `kat`): Project Wycheproof vectors for the
+  hybrids' classical primitives: 518 X25519, 210 Ed25519, 262 ECDSA P-256
+  (SHA-256, r || s) and 355 ECDH P-256 cases. All pass.
+- `test_kat_lms_rfc8554` (label `kat`): the RFC 8554 Appendix F
+  signatures must verify and stop verifying when changed, and
+  LMS-SHA256-H10 must reject Test Case 2's valid signature, whose LM-OTS
+  type (W4) is not implemented. `lms_verify_impl()` is no longer static so
+  the test can check the RFC's H5 trees.
+- CodeQL code scanning with the security-extended queries
+  (`.github/workflows/codeql.yml`), the OpenSSF Scorecard
+  (`.github/workflows/scorecard.yml`) and Dependabot for GitHub Actions.
+- Releases publish `SHA256SUMS` and a signed SLSA build-provenance
+  attestation for each archive (`gh attestation verify`).
+
+### Changed
+
+- `test_kem` and `test_sig` test every registered algorithm that is not
+  experimental, instead of an allow-list that had left out HQC, FrodoKEM,
+  LMS and XMSS. Each KEM must also not reproduce its shared secret from a
+  modified ciphertext. Each signature scheme must reject a changed
+  message, signature, public key and a truncated signature, and a
+  stateful scheme must advance its key. `PQC_TEST_EXPERIMENTAL=1` also
+  runs the experimental algorithms (reported, not failed), and
+  `PQC_TEST_LARGE_TREES=1` runs LMS H15 and up and XMSS 16 and 20.
+- CI: every GitHub Action is pinned to a commit SHA, and `ci.yml` runs
+  with a read-only token.
+- README: the LMS signature sizes were those of RFC 8554's two-level HSS
+  test case. They are 1,452 bytes (H10) and 1,772 bytes (H20).
+
 ## [0.3.2] - 2026-12-02
 
 This is a security release. LMS verification now checks the typecodes

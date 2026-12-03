@@ -185,8 +185,12 @@ static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
  * Earlier versions read none of the four fields, so a signature or key
  * with any of them altered still verified.  Reported by Ying Zhang
  * (https://neuzhangy.github.io/).
+ *
+ * Not static: tests/kat/test_kat_lms_rfc8554.c calls it with h = 5 to
+ * check the RFC 8554 Appendix F signatures, whose trees are LMS_SHA256_M32_H5
+ * (a height this library does not register as a parameter set).
  */
-static pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
+pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
                                       const uint8_t *sig, size_t siglen,
                                       const uint8_t *pk, int h,
                                       uint32_t expected_lms_type)
