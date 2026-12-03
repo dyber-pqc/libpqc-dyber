@@ -23,7 +23,12 @@ Quick start::
     assert sig.verify(b"hello", signature, pk)
 """
 
-__version__ = "0.1.0"
+try:
+    from importlib.metadata import PackageNotFoundError, version as _version
+
+    __version__ = _version("pqc-dyber")
+except PackageNotFoundError:  # running from a source tree
+    __version__ = "0.0.0+source"
 
 from .algorithms import (
     kem_algorithms,

@@ -6,7 +6,12 @@ If you discover a security vulnerability in libpqc-dyber, please report it respo
 
 **DO NOT** open a public GitHub issue for security vulnerabilities.
 
-Instead, please email: **security@dyber.org**
+Instead, report it privately in either of these ways:
+
+- On GitHub: [Report a vulnerability](https://github.com/dyber-pqc/libpqc-dyber/security/advisories/new)
+  under the repository's Security tab. Only the maintainers see the report,
+  and the fix and advisory can be prepared with you in a private fork.
+- By email: **security@dyber.org**
 
 Include:
 - Description of the vulnerability
@@ -20,7 +25,18 @@ We will acknowledge receipt within 48 hours and provide a detailed response with
 
 | Version | Supported |
 |---------|-----------|
-| 0.x.x   | Current development |
+| 0.3.x (latest patch) | Yes |
+| 0.3.1 and earlier | No: security fixes in 0.3.2 ([GHSA-4gr7-wr55-h487](https://github.com/dyber-pqc/libpqc-dyber/security/advisories/GHSA-4gr7-wr55-h487)) and 0.3.1 ([GHSA-g2fp-9rxh-v24m](https://github.com/dyber-pqc/libpqc-dyber/security/advisories/GHSA-g2fp-9rxh-v24m)) |
+
+Only the latest minor release line gets security fixes while the major
+version is 0; see [docs/STABILITY.md](docs/STABILITY.md). Published
+advisories are listed under the repository's
+[Security tab](https://github.com/dyber-pqc/libpqc-dyber/security/advisories).
+
+Release archives come with `SHA256SUMS`, an SPDX SBOM, and signed
+build-provenance and SBOM attestations; see
+[docs/RELEASING.md](docs/RELEASING.md#verifying-a-release). For the audit
+and NIST CAVP plans, see [docs/assurance/](docs/assurance/).
 
 ## Security Considerations
 

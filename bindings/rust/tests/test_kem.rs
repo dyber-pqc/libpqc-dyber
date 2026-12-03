@@ -4,10 +4,16 @@
 //
 // Integration tests for the KEM wrapper.
 
-use pqc_dyber::{init, cleanup, Kem};
+use pqc_dyber::{init, Kem};
 
+// Tests run on parallel threads and share the library's global
+// registry, so it is initialised once and never torn down here: a
+// cleanup() in one test would empty the registry under another.
 fn setup() {
-    let _ = init();
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let _ = init();
+    });
 }
 
 #[test]
@@ -28,7 +34,6 @@ fn test_kem_mlkem768_roundtrip() {
     let ss_dec = kem.decaps(&ct, &sk).expect("decaps failed");
     assert_eq!(ss_enc, ss_dec);
 
-    cleanup();
 }
 
 #[test]
@@ -43,7 +48,6 @@ fn test_kem_mlkem512_roundtrip() {
 
     assert_eq!(ss_enc, ss_dec);
 
-    cleanup();
 }
 
 #[test]
@@ -58,7 +62,6 @@ fn test_kem_mlkem1024_roundtrip() {
 
     assert_eq!(ss_enc, ss_dec);
 
-    cleanup();
 }
 
 #[test]
@@ -66,7 +69,6 @@ fn test_kem_unsupported_algorithm() {
     setup();
     let result = Kem::new("NONEXISTENT-KEM");
     assert!(result.is_err());
-    cleanup();
 }
 
 #[test]
@@ -79,7 +81,6 @@ fn test_kem_wrong_key_size() {
     let result = kem.encaps(&bad_pk);
     assert!(result.is_err());
 
-    cleanup();
 }
 
 #[test]
@@ -89,7 +90,6 @@ fn test_kem_security_level() {
     let kem = Kem::new("ML-KEM-768").expect("ML-KEM-768");
     assert!(kem.security_level() >= 1 && kem.security_level() <= 5);
 
-    cleanup();
 }
 
 #[test]
@@ -104,5 +104,4 @@ fn test_kem_algorithm_enumeration() {
         assert!(name.is_some(), "algorithm index {} should have a name", i);
     }
 
-    cleanup();
 }

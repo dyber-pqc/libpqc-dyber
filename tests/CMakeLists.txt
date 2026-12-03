@@ -17,6 +17,16 @@ target_include_directories(test_sig PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_sig COMMAND test_sig)
 set_tests_properties(test_sig PROPERTIES TIMEOUT 1800)
 
+# Concurrent first use of the algorithm registries (src/core/common/once.h).
+add_executable(test_registry_threads unit/test_registry_threads.c)
+target_link_libraries(test_registry_threads PRIVATE pqc_static)
+if(NOT WIN32)
+    target_link_libraries(test_registry_threads PRIVATE Threads::Threads)
+endif()
+target_include_directories(test_registry_threads PRIVATE ${PQC_INCLUDE_DIRS})
+add_test(NAME test_registry_threads COMMAND test_registry_threads)
+set_tests_properties(test_registry_threads PROPERTIES TIMEOUT 120)
+
 # Hash tests
 add_executable(test_hash unit/test_hash.c)
 target_link_libraries(test_hash PRIVATE pqc_static)

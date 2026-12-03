@@ -90,22 +90,52 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Release tags should be signed (docs/RELEASING.md). Until
+      # vars.REQUIRE_SIGNED_TAGS is "true" an unsigned tag only warns.
+      - name: Check the tag signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          obj=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --jq '.object.type + " " + .object.sha')
+          if [ "${obj%% *}" != "tag" ]; then
+            verified=false; reason="lightweight tag (not annotated, so not signed)"
+          else
+            read -r verified reason < <(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${obj#* }" --jq '"\(.verification.verified) \(.verification.reason)"')
+          fi
+          echo "tag ${tag}: verified=${verified} (${reason})"
+          if [ "${verified}" != "true" ]; then
+            if [ "${{ vars.REQUIRE_SIGNED_TAGS }}" = "true" ]; then
+              echo "::error::release tag ${tag} is not signed by a verified key (${reason})"; exit 1
+            fi
+            echo "::warning::release tag ${tag} is not signed by a verified key (${reason})"
+          fi
       - name: Download all artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release-artifacts
-      - name: Checksums
+      - name: SBOM and checksums
+        id: sbom
         run: |
           set -euo pipefail
           mkdir -p dist
           find release-artifacts -name '*.tar.gz' -exec cp {} dist/ \;
+          sbom="dist/libpqc-dyber-$(tr -d '[:space:]' < VERSION).spdx.json"
+          python3 tools/sbom.py "$sbom"
+          echo "path=$sbom" >> "$GITHUB_OUTPUT"
           cd dist
-          sha256sum *.tar.gz > SHA256SUMS
+          sha256sum *.tar.gz *.spdx.json > SHA256SUMS
           cat SHA256SUMS
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.tar.gz
+      - name: Attest SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: dist/*.tar.gz
+          sbom-path: ${{ steps.sbom.outputs.path }}
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
@@ -114,6 +144,7 @@ jobs:
           generate_release_notes: true
           files: |
             dist/*.tar.gz
+            dist/*.spdx.json
             dist/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

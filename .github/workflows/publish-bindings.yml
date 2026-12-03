@@ -1,0 +1,141 @@
+name: Publish bindings
+
+# Builds the Python wheels and the Rust crate for every release tag, and
+# publishes them with trusted publishing (OIDC): no registry token is
+# stored in this repository. Each registry is published to only when its
+# repository variable is "true", so the builds run (as a check) before the
+# registries are set up. One-time setup is in docs/RELEASING.md.
+#
+#   vars.PUBLISH_PYPI    -> https://pypi.org/project/pqc-dyber/
+#   vars.PUBLISH_CRATES  -> https://crates.io/crates/pqc-dyber
+#
+# Run it by hand (workflow_dispatch) to build without publishing.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'bindings/python/**'
+      - 'bindings/rust/**'
+      - '.github/workflows/publish-bindings.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version-check:
+    name: Versions match VERSION and the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Check
+        run: |
+          set -euo pipefail
+          v=$(tr -d '[:space:]' < VERSION)
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' bindings/rust/Cargo.toml | head -n1)
+          echo "VERSION=$v crate=$crate"
+          test "$crate" = "$v" || { echo "::error::bindings/rust/Cargo.toml is $crate, VERSION is $v"; exit 1; }
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            test "${GITHUB_REF#refs/tags/v}" = "$v" || { echo "::error::tag ${GITHUB_REF} does not match VERSION $v"; exit 1; }
+          fi
+
+  wheels:
+    name: Wheel (${{ matrix.os }})
+    needs: version-check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The wheel is py3-none-<platform> (ctypes, nothing compiled against
+      # Python), so one CPython build per platform covers every version.
+      - name: Build and test wheel
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        with:
+          package-dir: bindings/python
+          output-dir: wheelhouse
+        env:
+          CIBW_BUILD: "cp312-*"
+          CIBW_SKIP: "*-musllinux_*"
+          CIBW_ARCHS_LINUX: native
+          CIBW_ARCHS_MACOS: native
+          CIBW_ARCHS_WINDOWS: AMD64
+          # setup.py builds the C library from the repository root, two
+          # directories above the package (cibuildwheel builds in place).
+          CIBW_TEST_REQUIRES: pytest
+          CIBW_TEST_COMMAND: pytest -q {package}/tests
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wheel-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  crate:
+    name: Rust crate (package and verify)
+    needs: version-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Vendor the C library and package
+        run: |
+          python3 bindings/rust/vendor_libpqc.py
+          cd bindings/rust
+          cargo package --allow-dirty
+          cargo test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crate
+          path: bindings/rust/target/package/*.crate
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [wheels, crate]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_PYPI == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pqc-dyber/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  publish-crates:
+    name: Publish to crates.io
+    needs: [wheels, crate]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_CRATES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/pqc-dyber
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Authenticate (trusted publishing)
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          python3 bindings/rust/vendor_libpqc.py
+          cargo publish --manifest-path bindings/rust/Cargo.toml --allow-dirty

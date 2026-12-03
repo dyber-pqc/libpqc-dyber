@@ -29,8 +29,9 @@ def _find_library() -> str:
     Search order:
       1. ``PQC_LIB_PATH`` environment variable (exact path to the .so/.dylib/.dll).
       2. ``PQC_LIB_DIR`` environment variable (directory containing the library).
-      3. Standard ctypes.util.find_library lookup.
-      4. Common installation prefixes relative to this package.
+      3. The copy bundled in this package (published wheels include one).
+      4. Standard ctypes.util.find_library lookup.
+      5. Common build and installation prefixes relative to this package.
     """
     # 1. Exact path from environment
     env_path = os.environ.get("PQC_LIB_PATH")
@@ -53,12 +54,21 @@ def _find_library() -> str:
             if os.path.isfile(candidate):
                 return candidate
 
-    # 3. System library search
+    # 3. The copy bundled in this package (the published wheels ship one).
+    #    Checked before the system search so that an older system-wide
+    #    libpqc cannot shadow the version this package was built against.
+    here = Path(__file__).resolve().parent
+    for name in lib_names:
+        candidate = here / name
+        if candidate.is_file():
+            return str(candidate)
+
+    # 4. System library search
     found = ctypes.util.find_library("pqc")
     if found:
         return found
 
-    # 4. Common relative paths (when installed alongside this package or in
+    # 5. Common relative paths (when installed alongside this package or in
     #    a build tree).
     search_dirs = [
         Path(__file__).resolve().parent,

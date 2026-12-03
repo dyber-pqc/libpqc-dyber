@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=64", "wheel", "cmake>=3.16"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pqc-dyber"
-version = "0.1.0"
-description = "Post-Quantum Cryptography Library by Dyber, Inc."
+dynamic = ["version"]
+description = "Python bindings for libpqc-dyber, a post-quantum cryptography library (ML-KEM, ML-DSA, SLH-DSA, HQC, LMS, XMSS)"
+readme = "README.md"
 license = "Apache-2.0 OR MIT"
 requires-python = ">=3.8"
 authors = [
