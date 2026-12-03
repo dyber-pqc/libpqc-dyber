@@ -55,6 +55,14 @@ HQC-128
 HQC-192
 HQC-256
 
+# MAYO (round 2, reproduces the official KATs; the public seed, the salt
+# and whether a signing attempt is repeated are declassified as upstream
+# does, see src/core/sig/mayo/README.md)
+MAYO-1
+MAYO-2
+MAYO-3
+MAYO-5
+
 # FrodoKEM
 FrodoKEM-640-AES
 FrodoKEM-640-SHAKE

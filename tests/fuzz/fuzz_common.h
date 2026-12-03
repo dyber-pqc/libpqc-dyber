@@ -65,8 +65,6 @@ static uint8_t *fuzz_fill(size_t len, const uint8_t *data, size_t size)
  *   LMS H15+ / XMSS 16, 20    trees of 2^15 leaves and more
  *   SLH-DSA / SPHINCS+ SHAKE  "s" sets: 30-85 s to sign under ASan; the
  *                             "f" sets run the same verification code
- *   FN-DSA                    key generation fails (known issue) after
- *                             up to 25 s
  *
  * They are still fuzzed with attacker-chosen public keys and signatures.
  * Matched as substrings.
@@ -76,7 +74,7 @@ static int fuzz_keygen_too_slow(const char *name)
     static const char *slow[] = {
         "Classic-McEliece-", "LMS-SHA256-H15", "LMS-SHA256-H20",
         "LMS-SHA256-H25", "XMSS-SHA2-16-", "XMSS-SHA2-20-",
-        "-SHAKE-128s", "-SHAKE-192s", "-SHAKE-256s", "FN-DSA-", NULL
+        "-SHAKE-128s", "-SHAKE-192s", "-SHAKE-256s", NULL
     };
     int i;
     for (i = 0; slow[i]; i++)

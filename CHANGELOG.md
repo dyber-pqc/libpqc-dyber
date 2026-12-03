@@ -7,6 +7,111 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed: the experimental algorithm families now implement their specifications
+
+The hand-written code for Classic McEliece, NTRU, Streamlined NTRU Prime,
+FN-DSA, MAYO, UOV, SNOVA and CROSS did not work, and since 0.3.1 these
+families have been hidden unless the caller opts in. Each is replaced by
+its designers' official reference implementation. The code is vendored
+under `src/core/<kem|sig>/<family>/ref` by a `vendor_<family>.py` script
+that reproduces it exactly. Each family's `README.md` records:
+- the source URL, version and archive hash;
+- the licence;
+- every local change.
+
+Each family is checked against its official known-answer files, which
+`tests/kat/test_kat_<family>` regenerate with NIST's DRBG and compare by
+hash.
+
+**Breaking:** keys, ciphertexts and signatures change for every one of
+these families. Nothing produced by an earlier release works with them.
+The algorithm names are unchanged. Every family except SNOVA is no longer
+experimental: `pqc_kem_new()` and `pqc_sig_new()` return them without
+`pqc_set_experimental(1)`, and `test_kem` and `test_sig` round-trip and
+tamper-test them.
+
+| Family | Source and licence | Official KATs reproduced | Constant time |
+|---|---|---|---|
+| Classic McEliece (5 sets) | round 4, `mceliece-20221023`, public domain | 50 / 50 | not in the gate |
+| NTRU (4) | round 3, NIST-PQ-Submission-NTRU-20201016 (= jschanck/ntru `6d1f44f`), CC0-1.0 | 400 / 400 | not in the gate |
+| Streamlined NTRU Prime (5) | round 3, `ntruprime-20201007`, public domain | 500 / 500 | not in the gate |
+| FN-DSA (2) | Falcon round 3, `falcon-round3.zip`, MIT | 200 / 200 | not in the gate (see below) |
+| MAYO (4) | MAYO-C tag `round2`, Apache-2.0 (AES: MIT) | 400 / 400 | **in the ctgrind gate** |
+| UOV (3) | pqov tag `round2`, CC0-1.0 OR Apache-2.0 | 300 / 300 | not in the gate |
+| CROSS (6) | CROSS-implementation tag `v2.2`, CC0-1.0 | 600 / 600 | not in the gate |
+| SNOVA (2 of 3) | round 2 package, MIT | 200 / 200 | not constant time; **still experimental** |
+
+Notes, by family:
+
+- **Classic McEliece**
+  - Key generation's buffers (up to 1.9 MB) are on the heap.
+  - An RNG failure is reported rather than looping forever.
+  - Signed-integer overflows in the control-bit computation, which UBSan
+    reports in the reference, are fixed.
+  - Classic-McEliece-6960119 rejects nonzero padding bits.
+  - Secret keys are 6,492 / 13,608 / 13,932 / 13,948 / 14,120 bytes and
+    ciphertexts 96 / 156 / 208 / 194 / 208 bytes.
+  - Key generation is slow in unoptimised builds, so `test_kem` runs one
+    McEliece trial, and `PQC_TEST_SKIP_SLOW_KEYGEN=1` (set in the MSan
+    and Valgrind jobs) skips it.
+- **NTRU**
+  - The old code's inverse started from 1 and was never checked, its
+    decapsulation could not recover encapsulation's coin, and it worked
+    in the wrong ring.
+  - The reference's `poly_Rq_mul` overflowed `int` (undefined behaviour,
+    caught by UBSan); it now multiplies in `uint32_t`, with the same
+    output.
+  - Public keys and ciphertexts are 699 / 930 / 1,230 / 1,138 bytes.
+- **Streamlined NTRU Prime**
+  - The reference's variable-length arrays are fixed-size, so MSVC
+    builds it.
+  - Reported security categories are now the submission's: 2, 3, 4, 4
+    and 5.
+  - sntrup761's public key is 1,158 bytes.
+- **FN-DSA**
+  - FIPS 206 is still a draft, so FN-DSA-512 and FN-DSA-1024 implement
+    Falcon round 3. They will follow FIPS 206 when it is final.
+  - This is the integer-only (`FALCON_FPEMU`) build, so results do not
+    depend on the compiler or FPU.
+  - Signatures are detached, in Falcon's compressed format. The maximum
+    size is 752 / 1,462 bytes.
+  - **A timing leak is fixed.** gcc -O2 compiled the branch-free mask in
+    the reference's `fpr_floor()` into a conditional jump on the Gaussian
+    sampler's secret centre. The mask now goes through an optimisation
+    barrier, and ctgrind no longer reports it.
+  - FN-DSA's remaining 28 ctgrind sites are rejection loops the algorithm
+    defines, public RNG output, or key-validity checks.
+- **MAYO**
+  - The old code had round-1 parameters.
+  - Four later upstream fixes are backported (one was an uninitialised
+    read found by MSan).
+  - The large expanded keys are on the heap.
+  - All four sets are clean under ctgrind and join `tests/ct/ct_gate.txt`.
+- **UOV**
+  - Classic (uncompressed) keys. UOV-Is is uov-Is, UOV-IIIs is uov-III
+    and UOV-Vs is uov-V.
+  - The old UOV-Is mixed uov-Ip's key sizes with uov-Is's signature.
+    UOV-Is keys are now 412,160 bytes (public) and 348,704 bytes (secret).
+- **CROSS**
+  - "fast" and "small" map to the speed- and size-optimised RSDP sets.
+  - Signing's per-round arrays (about 1.3 MB for 256-small) moved off
+    the stack.
+  - `assert()` calls that aborted the process on a bad signature are
+    removed.
+- **SNOVA**
+  - SNOVA-24-5-4 and SNOVA-25-8-3 reproduce the official round-2 KATs.
+  - SNOVA-25-8-3 is category 1, not 3.
+  - **SNOVA-28-17-3 is not a SNOVA parameter set:** no release defines
+    (28, 17, 3); round 1 had (28, 17, 2). It still resolves, so callers
+    keep working, but it cannot be checked against anything, so the whole
+    family stays experimental.
+  - The reference is not constant time.
+
+The KAT suites of the new families are excluded from the MemorySanitizer
+jobs, because at MSan's slowdown they exceed the time limit. They run in
+the KAT job and under ASan and UBSan. `third_party.json`, and so the SBOM,
+lists every vendored component.
+
 ### Fixed
 
 - **The algorithm registries were not thread-safe on first use.**

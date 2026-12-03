@@ -23,7 +23,6 @@
 #include "core/sig/xmss/xmss.h"
 #include "core/sig/xmss/xmss_params.h"
 #include "core/sig/snova/snova_params.h"
-#include "core/sig/cross/cross_params.h"
 #ifdef PQC_TEST_SLHDSA_INTERNALS
 #include "core/sig/slhdsa/slhdsa.h"
 #endif
@@ -591,7 +590,7 @@ static void test_kem_implicit_rejection(void)
 {
     static const char *algs[] = {
         "HQC-128", "BIKE-L1", "FrodoKEM-640-AES",
-        "ML-KEM-512", "NTRU-HPS-2048-509",
+        "ML-KEM-512", "NTRU-HPS-2048-509", "Classic-McEliece-348864",
         NULL
     };
     int a;
@@ -668,10 +667,6 @@ static void test_kem_implicit_rejection(void)
                 check(memcmp(ss2, ss3, ss_len) == 0, label);
             }
             free(ss3);
-        } else if (strncmp(algs[a], "NTRU-", 5) == 0) {
-            /* NTRU does not round-trip yet (see CHANGELOG known issues). */
-            printf("  SKIP  %s rejection-secret checks (does not round-trip)\n",
-                   algs[a]);
         } else {
             snprintf(label, sizeof(label),
                      "%s: valid ciphertext decapsulates to the encapsulated secret",
@@ -826,32 +821,11 @@ static void test_experimental_gate(void)
 {
     /* Only the families this build includes (see pqc/pqc_config.h). */
     static const char *bad_kem[] = {
-#ifdef PQC_ENABLE_KEM_MCELIECE
-        "Classic-McEliece-348864",
-#endif
-#ifdef PQC_ENABLE_KEM_NTRU
-        "NTRU-HPS-2048-509",
-#endif
-#ifdef PQC_ENABLE_KEM_NTRUPRIME
-        "sntrup761",
-#endif
         NULL
     };
     static const char *bad_sig[] = {
-#ifdef PQC_ENABLE_SIG_FNDSA
-        "FN-DSA-512",
-#endif
-#ifdef PQC_ENABLE_SIG_MAYO
-        "MAYO-1",
-#endif
-#ifdef PQC_ENABLE_SIG_UOV
-        "UOV-Is",
-#endif
 #ifdef PQC_ENABLE_SIG_SNOVA
         "SNOVA-24-5-4",
-#endif
-#ifdef PQC_ENABLE_SIG_CROSS
-        "CROSS-RSDP-128-fast",
 #endif
         NULL
     };

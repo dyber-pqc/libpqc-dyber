@@ -21,7 +21,6 @@
 /* Skip list: algorithms with known issues that crash the benchmark */
 static const char *bench_sig_skip_list[] = {
     "FN-DSA-512", "FN-DSA-1024",
-    "MAYO-1", "MAYO-2", "MAYO-3", "MAYO-5",
     "UOV-Is", "UOV-IIIs", "UOV-Vs",
     "SNOVA-24-5-4", "SNOVA-25-8-3", "SNOVA-28-17-3",
     "CROSS-RSDP-128-fast", "CROSS-RSDP-128-small",

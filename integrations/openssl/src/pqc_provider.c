@@ -61,7 +61,7 @@ const PQC_KEM_ALG_INFO pqc_kem_algorithms[] = {
     { "sntrup761",              PQC_KEM_NTRUPRIME_SNTRUP761,    128 },
     { "sntrup857",              PQC_KEM_NTRUPRIME_SNTRUP857,    192 },
     { "sntrup953",              PQC_KEM_NTRUPRIME_SNTRUP953,    192 },
-    { "sntrup1013",             PQC_KEM_NTRUPRIME_SNTRUP1013,   256 },
+    { "sntrup1013",             PQC_KEM_NTRUPRIME_SNTRUP1013,   192 },
     { "sntrup1277",             PQC_KEM_NTRUPRIME_SNTRUP1277,   256 },
     /* Hybrid KEMs */
     { "ML-KEM-768+X25519",      PQC_KEM_HYBRID_MLKEM768_X25519, 192 },
@@ -118,8 +118,9 @@ const PQC_SIG_ALG_INFO pqc_sig_algorithms[] = {
     { "UOV-Vs",                    PQC_SIG_UOV_V,                   256, 0 },
     /* SNOVA */
     { "SNOVA-24-5-4",              PQC_SIG_SNOVA_24_5_4,            128, 0 },
-    { "SNOVA-25-8-3",              PQC_SIG_SNOVA_25_8_3,            192, 0 },
-    { "SNOVA-28-17-3",             PQC_SIG_SNOVA_28_17_3,           256, 0 },
+    { "SNOVA-25-8-3",              PQC_SIG_SNOVA_25_8_3,            128, 0 },
+    /* Not a SNOVA parameter set; its level is unassessed (see src/core/sig/snova). */
+    { "SNOVA-28-17-3",             PQC_SIG_SNOVA_28_17_3,           128, 0 },
     /* CROSS */
     { "CROSS-RSDP-128-fast",      PQC_SIG_CROSS_RSDP_128_FAST,     128, 0 },
     { "CROSS-RSDP-128-small",     PQC_SIG_CROSS_RSDP_128_SMALL,    128, 0 },

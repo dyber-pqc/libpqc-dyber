@@ -8,7 +8,9 @@
       "download": "https://gitlab.com/pqc-hqc/hqc/-/archive/v5.1.0/hqc-v5.1.0.tar.gz",
       "license": "LicenseRef-Public-Domain",
       "relationship": "vendored",
-      "paths": ["src/core/kem/hqc/ref"]
+      "paths": [
+        "src/core/kem/hqc/ref"
+      ]
     },
     {
       "name": "pq-crystals-kyber",
@@ -17,7 +19,9 @@
       "download": "https://github.com/pq-crystals/kyber",
       "license": "CC0-1.0 OR Apache-2.0",
       "relationship": "adapted",
-      "paths": ["src/core/kem/mlkem"]
+      "paths": [
+        "src/core/kem/mlkem"
+      ]
     },
     {
       "name": "pq-crystals-dilithium",
@@ -26,7 +30,97 @@
       "download": "https://github.com/pq-crystals/dilithium",
       "license": "CC0-1.0 OR Apache-2.0",
       "relationship": "adapted",
-      "paths": ["src/core/sig/mldsa"]
+      "paths": [
+        "src/core/sig/mldsa"
+      ]
+    },
+    {
+      "name": "ntru-reference",
+      "version": "round3-20201016",
+      "supplier": "NTRU team",
+      "download": "https://ntru.org/release/NIST-PQ-Submission-NTRU-20201016.tar.gz",
+      "license": "CC0-1.0",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/kem/ntru/ref"
+      ]
+    },
+    {
+      "name": "ntruprime-reference",
+      "version": "20201007",
+      "supplier": "NTRU Prime team",
+      "download": "https://ntruprime.cr.yp.to/nist/ntruprime-20201007.tar.gz",
+      "license": "LicenseRef-Public-Domain",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/kem/ntruprime/ref"
+      ]
+    },
+    {
+      "name": "falcon-reference",
+      "version": "round3-20201025",
+      "supplier": "Falcon Project",
+      "download": "https://falcon-sign.info/falcon-round3.zip",
+      "license": "MIT",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/fndsa/ref"
+      ]
+    },
+    {
+      "name": "cross-implementation",
+      "version": "2.2",
+      "supplier": "CROSS team",
+      "download": "https://github.com/CROSS-signature/CROSS-implementation/archive/refs/tags/v2.2.tar.gz",
+      "license": "CC0-1.0",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/cross/ref"
+      ]
+    },
+    {
+      "name": "pqov",
+      "version": "round2",
+      "supplier": "UOV team",
+      "download": "https://github.com/pqov/pqov/archive/refs/tags/round2.tar.gz",
+      "license": "CC0-1.0 OR Apache-2.0",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/uov/ref"
+      ]
+    },
+    {
+      "name": "snova-reference",
+      "version": "round2",
+      "supplier": "SNOVA team",
+      "download": "https://github.com/PQCLAB-SNOVA/NIST_Submissions",
+      "license": "MIT",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/snova/ref"
+      ]
+    },
+    {
+      "name": "bearssl-aes-ct64-via-liboqs",
+      "version": "NOASSERTION",
+      "supplier": "BearSSL (Thomas Pornin), as packaged by liboqs",
+      "download": "https://github.com/open-quantum-safe/liboqs",
+      "license": "MIT",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/snova/ref/aes"
+      ]
+    },
+    {
+      "name": "mayo-c",
+      "version": "round2",
+      "supplier": "MAYO team",
+      "download": "https://github.com/PQCMayo/MAYO-C/archive/refs/tags/round2.tar.gz",
+      "license": "Apache-2.0 AND MIT",
+      "relationship": "vendored",
+      "paths": [
+        "src/core/sig/mayo/ref"
+      ]
     }
   ]
 }

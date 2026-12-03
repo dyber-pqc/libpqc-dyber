@@ -64,7 +64,7 @@ What CI verifies:
 - Constant-time execution, with the ctgrind approach: `tests/ct/test_ct`
   marks every byte from the RNG as undefined to Valgrind, which then
   reports any branch or memory address derived from secret data. Blocking
-  for ML-KEM, ML-DSA, SLH-DSA, BIKE, FrodoKEM, the hybrid schemes,
+  for ML-KEM, ML-DSA, SLH-DSA, BIKE, FrodoKEM, MAYO, the hybrid schemes,
   LMS-SHA256-H10 and XMSS-SHA2-10-256 (`tests/ct/ct_gate.txt`); run
   weekly, and reported, for every algorithm. This covers the paths the
   test exercises in a gcc -O2 x86-64 build; it does not see
@@ -78,6 +78,10 @@ What CI verifies:
 - BIKE against all 300 official round 4 known-answer vectors, and HQC
   against all 300 official v5.1 vectors, by regenerating the response
   files with NIST's DRBG (`tests/kat/`)
+- The official reference implementations vendored for Classic McEliece,
+  NTRU, Streamlined NTRU Prime, FN-DSA (Falcon round 3), MAYO, UOV, CROSS
+  and SNOVA, against their designers' official known-answer files, every
+  vector of every parameter set (SNOVA-28-17-3 excepted: it has none)
 - Round-trip and tamper tests for every algorithm that is not
   experimental, found by enumeration rather than an allow-list: each KEM
   must agree on the shared secret and not reproduce it from a modified
@@ -96,12 +100,15 @@ What CI verifies:
 
 Design intent that CI does **not** yet verify:
 
-- Constant-time execution of the algorithm families that are not yet
-  functionally correct. They are hidden unless the caller opts in with
-  `pqc_set_experimental(1)`.
-- Known-answer vectors for the post-quantum algorithms other than ML-KEM,
-  ML-DSA, SLH-DSA, BIKE, HQC, LMS (verification) and XMSS (one RFC 8391
-  vector). FrodoKEM round-trips but is not yet checked against its KATs.
+- Constant-time execution of Classic McEliece, NTRU, Streamlined NTRU
+  Prime, FN-DSA, UOV and CROSS. They reproduce their official
+  known-answer tests but are not yet in the ctgrind gate. FN-DSA's
+  remaining ctgrind reports are rejection loops the algorithm defines,
+  public RNG output and key-validity checks (see
+  `src/core/sig/fndsa/README.md`). SNOVA's reference code is not constant
+  time, and SNOVA is still experimental.
+- Known-answer vectors for FrodoKEM, which round-trips but is not yet
+  checked against its KATs, and for LMS key generation (below).
 - LMS key generation against RFC 8554 Test Case 2. LM-OTS private keys
   are derived from H(I || q || SEED) rather than directly from SEED as in
   RFC 8554 Appendix A, which is optional, so the RFC's public key for a
@@ -109,24 +116,31 @@ Design intent that CI does **not** yet verify:
 - HashML-DSA / HashSLH-DSA (pre-hash signing), which is not implemented,
   and the internal and external-mu signing interfaces, which are not
   exposed, so their ACVP vectors cannot be run.
-- Deep fuzzing. CI fuzzes signature verification and KEM decapsulation /
-  encapsulation for 10 minutes per target per run (`tests/fuzz/`); that
-  is a smoke test, not continuous fuzzing. A few algorithms are fuzzed
-  with attacker-chosen keys only, because setting up valid keys for them
-  is too slow under AddressSanitizer.
+- Fuzzing at OSS-Fuzz scale. ClusterFuzzLite fuzzes signature
+  verification and KEM decapsulation / encapsulation (`tests/fuzz/`) for
+  10 minutes on each pull request and an hour a day per sanitizer; that
+  is continuous, but far smaller than OSS-Fuzz. A few algorithms are
+  fuzzed with attacker-chosen keys only, because setting up valid keys
+  for them is too slow under AddressSanitizer.
 
 Secret key material is zeroized on deallocation.
 
 ## Implementation status
 
-ML-KEM (FIPS 203; NIST's ACVP vectors as of 0.3.0), the hash layer and, as
-of 0.2.1, the classical halves of the hybrid schemes are tested against
-independent references; so, as of
-0.3.0, are ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), and BIKE (round 4,
-against its official known-answer tests). Several other algorithm families are incomplete. The "Known
-issues" section of CHANGELOG.md is the maintained list; it is kept specific
-on purpose, because a general statement that some algorithms are "being
-filled in" is too easy to misread.
+Every algorithm family is tested against an independent reference:
+- ML-KEM, ML-DSA and SLH-DSA against NIST's ACVP vectors;
+- HQC, BIKE, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA,
+  MAYO, UOV, CROSS and SNOVA against their official known-answer files;
+- LMS against RFC 8554 and XMSS against an RFC 8391 vector;
+- the classical halves of the hybrid schemes against RFC, NIST CAVP and
+  Wycheproof vectors.
+
+Two families are not checked against known-answer files: FrodoKEM, which
+only round-trips, and SNOVA-28-17-3, which is not a SNOVA parameter set
+and has none. SNOVA is the one family still hidden behind
+`pqc_set_experimental(1)`, because of SNOVA-28-17-3. The "Known issues"
+section of CHANGELOG.md is the maintained list; it is kept specific on
+purpose.
 
 ## Scope
 

@@ -39,22 +39,10 @@ static const char *bench_skip_list[] = {
     "Classic-McEliece-6688128", "Classic-McEliece-6688128f",
     "Classic-McEliece-6960119", "Classic-McEliece-6960119f",
     "Classic-McEliece-8192128", "Classic-McEliece-8192128f",
-    /* KEM: NTRU/NTRUPrime buffer overflows */
-    "NTRU-HPS-2048-509", "NTRU-HPS-2048-677",
-    "NTRU-HPS-4096-821", "NTRU-HRSS-701",
-    "sntrup761", "sntrup857", "sntrup953", "sntrup1013", "sntrup1277",
     /* KEM: Hybrid not wired */
     "ML-KEM-768+X25519", "ML-KEM-1024+P256",
-    /* SIG: FN-DSA keygen issues */
-    "FN-DSA-512", "FN-DSA-1024",
-    /* SIG: MAYO/UOV verify issues */
-    "MAYO-1", "MAYO-2", "MAYO-3", "MAYO-5",
-    "UOV-Is", "UOV-IIIs", "UOV-Vs",
-    /* SIG: SNOVA/CROSS/LMS/XMSS/Hybrid under development */
+    /* SIG: SNOVA is still experimental; LMS/XMSS/Hybrid under development */
     "SNOVA-24-5-4", "SNOVA-25-8-3", "SNOVA-28-17-3",
-    "CROSS-RSDP-128-fast", "CROSS-RSDP-128-small",
-    "CROSS-RSDP-192-fast", "CROSS-RSDP-192-small",
-    "CROSS-RSDP-256-fast", "CROSS-RSDP-256-small",
     "LMS-SHA256-H10", "LMS-SHA256-H15", "LMS-SHA256-H20", "LMS-SHA256-H25",
     "XMSS-SHA2-10-256", "XMSS-SHA2-16-256", "XMSS-SHA2-20-256",
     "ML-DSA-65+Ed25519", "ML-DSA-87+P256",

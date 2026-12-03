@@ -16,7 +16,7 @@ in any application that uses OpenSSL, including TLS 1.3 hybrid key exchange.
 | Classic McEliece (5 variants) | 1-5 | NIST Round 4 |
 | FrodoKEM (6 variants) | 1 / 3 / 5 | Conservative |
 | NTRU (4 variants) | 1 / 3 / 5 | Legacy |
-| NTRUPrime (5 variants) | 1-5 | Legacy |
+| sntrup761 / 857 / 953 / 1013 / 1277 | 2 / 3 / 4 / 4 / 5 | NTRU Prime (NIST Round 3) |
 | ML-KEM-768+X25519 | 3 | Hybrid |
 | ML-KEM-1024+P256 | 5 | Hybrid |
 
@@ -30,12 +30,16 @@ in any application that uses OpenSSL, including TLS 1.3 hybrid key exchange.
 | SPHINCS+ (12 variants) | 1 / 3 / 5 | Legacy names |
 | MAYO-1 / 2 / 3 / 5 | 1 / 1 / 3 / 5 | NIST Additional |
 | UOV-Is / IIIs / Vs | 1 / 3 / 5 | NIST Additional |
-| SNOVA (3 variants) | 1 / 3 / 5 | NIST Additional |
+| SNOVA-24-5-4 / 25-8-3 / 28-17-3 | 1 / 1 / none¹ | NIST Additional (round 2) |
 | CROSS (6 variants) | 1 / 3 / 5 | NIST Additional |
 | LMS (4 variants) | 1 | Stateful HBS |
 | XMSS (3 variants) | 1 | Stateful HBS |
 | ML-DSA-65+Ed25519 | 3 | Hybrid |
 | ML-DSA-87+P256 | 5 | Hybrid |
+
+¹ SNOVA-28-17-3 is not a SNOVA parameter set and its security level has
+not been assessed; see `src/core/sig/snova/README.md`. The provider
+reports 128 bits for it as a placeholder.
 
 ### TLS 1.3 Named Groups
 

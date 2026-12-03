@@ -46,7 +46,7 @@ jobs:
       - name: Build
         run: cmake --build build
       - name: Test
-        run: ctest --test-dir build --output-on-failure --timeout 300
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 300
       - name: Upload build artifacts
         if: matrix.build_type == 'Release' && matrix.compiler == 'gcc'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -84,7 +84,7 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DPQC_BUILD_TESTS=ON -DPQC_ENABLE_ASM=OFF
           cmake --build build
-          ctest --test-dir build --output-on-failure --timeout 600
+          ctest --test-dir build --output-on-failure --parallel 4 --timeout 600
 
   build-macos:
     name: macOS (${{ matrix.arch }}, ${{ matrix.build_type }})
@@ -121,7 +121,7 @@ jobs:
       - name: Build
         run: cmake --build build
       - name: Test
-        run: ctest --test-dir build --output-on-failure --timeout 600
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 600
 
   build-windows:
     name: Windows (${{ matrix.label }}, ${{ matrix.build_type }})
@@ -161,7 +161,7 @@ jobs:
       - name: Build
         run: cmake --build build --config ${{ matrix.build_type }}
       - name: Test
-        run: ctest --test-dir build --output-on-failure --timeout 600 -C ${{ matrix.build_type }}
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 600 -C ${{ matrix.build_type }}
 
   build-freebsd:
     name: FreeBSD
@@ -179,7 +179,7 @@ jobs:
           run: |
             cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPQC_BUILD_TESTS=ON
             cmake --build build
-            ctest --test-dir build --output-on-failure --timeout 600
+            ctest --test-dir build --output-on-failure --parallel 4 --timeout 600
 
   # ============================================================
   # Security & Quality Checks
@@ -225,15 +225,19 @@ jobs:
           # Without halt_on_error UBSan prints a report and carries on, so the
           # test still passes; the gate would never see the finding.
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+          # Under MSan, test_kem skips Classic McEliece key generation, which
+          # would take most of an hour (see test_kem_all.c).
+          PQC_TEST_SKIP_SLOW_KEYGEN: ${{ matrix.sanitizer == 'memory' && '1' || '0' }}
+          # One key pair per KEM under MSan instead of three (see test_kem_all.c).
+          PQC_TEST_TRIALS: ${{ matrix.sanitizer == 'memory' && '1' || '3' }}
           ASAN_OPTIONS: "detect_leaks=1:detect_stack_use_after_return=1:check_initialization_order=1"
         run: |
           if [ "${{ matrix.sanitizer }}" = "memory" ]; then
             # MSan with origins tracking is slow enough that the hash-heavy
-            # suites cannot finish: test_sig (SLH-DSA), test_security_audit
-            # (XMSS rebuilds a Merkle tree per signature, LMS builds 2^10
-            # leaves) and test_fndsa_quick (FN-DSA keygen). All three still
-            # run under ASan and UBSan above, so they are unchecked only by
-            # MSan. See the matching note in security.yml. The OpenSSL
+            # suites cannot finish: test_sig (SLH-DSA) and
+            # test_security_audit (XMSS rebuilds a Merkle tree per signature,
+            # LMS builds 2^10 leaves). Both still run under ASan and UBSan
+            # above, so they are unchecked only by MSan. See the matching note in security.yml. The OpenSSL
             # interop test (label "interop") signs with every SLH-DSA
             # parameter set through an instrumented tool and has its own job.
             # test_kat_slhdsa and test_kat_bike (300 BIKE key generations,
@@ -243,8 +247,21 @@ jobs:
             # 2^10-leaf XMSS trees, the same work that excludes
             # test_security_audit; it exceeds its 600 s limit under MSan and
             # runs in the KAT job and under ASan and UBSan.
+            # test_kat_fndsa (200 FN-DSA key generations and signatures)
+            # takes 22 minutes under MSan on a fast desktop, too close to
+            # its 30-minute limit on a runner; test_fndsa_quick runs the
+            # same code under MSan, and test_kat_fndsa runs in the KAT job
+            # and under ASan and UBSan.
+            # The KATs of the vendored reference implementations
+            # (test_kat_ntru, which also matches test_kat_ntruprime,
+            # test_kat_cross, test_kat_uov_*, test_kat_snova,
+            # test_kat_mceliece_*, test_kat_mayo) regenerate
+            # 100-vector response files; at MSan's slowdown (about 190x
+            # Release for FN-DSA) they exceed the limit. They run in the KAT
+            # job and under ASan and UBSan, and test_kem round-trips NTRU
+            # and NTRU Prime under MSan.
             ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout 1800 \
-              --exclude-regex "test_sig|test_security_audit|test_fndsa_quick|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs" \
+              --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova|test_kat_mceliece|test_kat_mayo" \
               --label-exclude interop
           else
             # The suites are independent; run them in parallel.
@@ -272,6 +289,11 @@ jobs:
             -DPQC_BUILD_TESTS=ON -DCMAKE_C_FLAGS="-g -O1"
           cmake --build build
       - name: Run tests under Valgrind
+        env:
+          # Classic McEliece key generation would take most of an hour here;
+          # test_kem skips it (it runs in test_kat_mceliece_* under ASan/UBSan).
+          PQC_TEST_SKIP_SLOW_KEYGEN: "1"
+          PQC_TEST_TRIALS: "1"
         run: |
           valgrind --tool=memcheck \
             --leak-check=full \
@@ -449,7 +471,7 @@ jobs:
             echo "::error::No tests carry the 'kat' label. Do not mask this with '|| echo'."
             exit 1
           fi
-          ctest --test-dir build --output-on-failure -L kat
+          ctest --test-dir build --output-on-failure --parallel 4 -L kat
       - name: Run every SLH-DSA ACVP signing vector
         run: ./build/tests/test_kat_sig_acvp tests/kat/slhdsa_acvp.txt
       - name: Run KEM round-trip tests
@@ -780,7 +802,7 @@ jobs:
             -DPQC_ENABLE_ASM=OFF \
             -DPQC_BUILD_TESTS=ON
           cmake --build build
-          ctest --test-dir build --output-on-failure --timeout 600
+          ctest --test-dir build --output-on-failure --parallel 4 --timeout 600
 
   static-only-build:
     name: Static Library Only
@@ -798,7 +820,7 @@ jobs:
             -DPQC_BUILD_STATIC=ON \
             -DPQC_BUILD_TESTS=ON
           cmake --build build
-          ctest --test-dir build --output-on-failure --timeout 600
+          ctest --test-dir build --output-on-failure --parallel 4 --timeout 600
 
   no-asm-build:
     name: Pure C (No ASM)
@@ -815,4 +837,4 @@ jobs:
             -DPQC_ENABLE_ASM=OFF \
             -DPQC_BUILD_TESTS=ON
           cmake --build build
-          ctest --test-dir build --output-on-failure --timeout 600
+          ctest --test-dir build --output-on-failure --parallel 4 --timeout 600

@@ -7,8 +7,7 @@ add_executable(test_kem unit/test_kem_all.c)
 target_link_libraries(test_kem PRIVATE pqc_static)
 target_include_directories(test_kem PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_kem COMMAND test_kem)
-# Every non-experimental KEM, three key pairs each, plus tamper checks:
-# well over two minutes under ASan or MSan.
+# Classic McEliece key generation makes this slow in unoptimised builds.
 set_tests_properties(test_kem PROPERTIES TIMEOUT 1800)
 
 add_executable(test_sig unit/test_sig_all.c)
@@ -42,23 +41,16 @@ target_include_directories(test_integration PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_integration COMMAND test_integration)
 set_tests_properties(test_integration PROPERTIES TIMEOUT 30)
 
-# FN-DSA round trip. Key generation is a known failure (CHANGELOG.md), so
-# this is registered as an *expected* failure, judged by its output rather
-# than its exit status: it passes only if both parameter sets report the
-# known key-generation failure and no sanitizer reported an error. Plain
-# WILL_FAIL would also accept a crash. When FN-DSA key generation starts
-# working the KNOWN FAILURE lines disappear and this fails; then drop these
-# properties so the test checks the round trip normally.
+# FN-DSA round trip and encoding checks; tests/kat/test_kat_fndsa.c checks
+# the official KATs. Under 1 s normally, about a minute under MSan with
+# origin tracking, where test_kat_fndsa takes over 20 minutes.
 add_executable(test_fndsa_quick unit/test_fndsa_quick.c)
 target_link_libraries(test_fndsa_quick PRIVATE pqc_static)
 target_include_directories(test_fndsa_quick PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_fndsa_quick COMMAND test_fndsa_quick)
 set_tests_properties(test_fndsa_quick PROPERTIES
-    TIMEOUT 120
-    LABELS known-failure
-    PASS_REGULAR_EXPRESSION "KNOWN FAILURE: FN-DSA-512 key generation[^\n]*\nKNOWN FAILURE: FN-DSA-1024 key generation"
-    FAIL_REGULAR_EXPRESSION "Sanitizer|runtime error:|PASS: |FAIL: "
-    SKIP_REGULAR_EXPRESSION "FN-DSA not in this build")
+    TIMEOUT 600
+    SKIP_RETURN_CODE 77)
 
 # BIKE against the official round 4 KATs (see tests/kat/test_kat_bike.c).
 # Labelled "kat": regenerates the NIST response files and compares hashes.
@@ -81,6 +73,108 @@ if(PQC_ENABLE_KEM_HQC)
         ${CMAKE_CURRENT_SOURCE_DIR}/../src)
     add_test(NAME test_kat_hqc COMMAND test_kat_hqc)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# Streamlined NTRU Prime against the official NIST round-3 KATs
+# (see tests/kat/test_kat_ntruprime.c).
+if(PQC_ENABLE_KEM_NTRUPRIME)
+    add_executable(test_kat_ntruprime kat/test_kat_ntruprime.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_ntruprime PRIVATE pqc_static)
+    target_include_directories(test_kat_ntruprime PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_ntruprime COMMAND test_kat_ntruprime)
+    set_tests_properties(test_kat_ntruprime PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# NTRU against the official round 3 KATs (see tests/kat/test_kat_ntru.c).
+if(PQC_ENABLE_KEM_NTRU)
+    add_executable(test_kat_ntru kat/test_kat_ntru.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_ntru PRIVATE pqc_static)
+    target_include_directories(test_kat_ntru PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_ntru COMMAND test_kat_ntru)
+    set_tests_properties(test_kat_ntru PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# CROSS against the official CROSS v2.2 KATs (see tests/kat/test_kat_cross.c).
+if(PQC_ENABLE_SIG_CROSS)
+    add_executable(test_kat_cross kat/test_kat_cross.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_cross PRIVATE pqc_static)
+    target_include_directories(test_kat_cross PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_cross COMMAND test_kat_cross)
+    set_tests_properties(test_kat_cross PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# UOV against the official round-2 KATs (see tests/kat/test_kat_uov.c).
+if(PQC_ENABLE_SIG_UOV)
+    add_executable(test_kat_uov kat/test_kat_uov.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_uov PRIVATE pqc_static)
+    target_include_directories(test_kat_uov PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    # One test per parameter set, so they run in parallel and each has its
+    # own time limit (UOV-Vs is about 2 minutes in an MSVC Debug build).
+    foreach(set Is III V)
+        add_test(NAME test_kat_uov_${set} COMMAND test_kat_uov ${set})
+        set_tests_properties(test_kat_uov_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat)
+    endforeach()
+endif()
+
+# SNOVA against the official SNOVA Round 2 KATs (see tests/kat/test_kat_snova.c).
+if(PQC_ENABLE_SIG_SNOVA)
+    add_executable(test_kat_snova kat/test_kat_snova.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_snova PRIVATE pqc_static)
+    target_include_directories(test_kat_snova PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_snova COMMAND test_kat_snova)
+    set_tests_properties(test_kat_snova PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# FN-DSA against the official Falcon round 3 KATs (see
+# tests/kat/test_kat_fndsa.c).
+if(PQC_ENABLE_SIG_FNDSA)
+    add_executable(test_kat_fndsa kat/test_kat_fndsa.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_fndsa PRIVATE pqc_static)
+    target_include_directories(test_kat_fndsa PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_fndsa COMMAND test_kat_fndsa)
+    set_tests_properties(test_kat_fndsa PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# MAYO against the official MAYO-C round-2 KATs (see tests/kat/test_kat_mayo.c).
+if(PQC_ENABLE_SIG_MAYO)
+    add_executable(test_kat_mayo kat/test_kat_mayo.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_mayo PRIVATE pqc_static)
+    target_include_directories(test_kat_mayo PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_mayo COMMAND test_kat_mayo)
+    set_tests_properties(test_kat_mayo PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# Classic McEliece against the official round-4 KATs
+# (see tests/kat/test_kat_mceliece.c). One test per parameter set: key
+# generation is slow, and in an unoptimized sanitizer build the five sets
+# together take far longer than one test's time limit.
+if(PQC_ENABLE_KEM_MCELIECE)
+    add_executable(test_kat_mceliece kat/test_kat_mceliece.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_mceliece PRIVATE pqc_static)
+    target_include_directories(test_kat_mceliece PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    foreach(set 348864 460896 6688128 6960119 8192128)
+        add_test(NAME test_kat_mceliece_${set} COMMAND test_kat_mceliece ${set})
+        set_tests_properties(test_kat_mceliece_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat
+            FAIL_REGULAR_EXPRESSION "SKIP|FAIL")
+    endforeach()
 endif()
 
 # ML-KEM against NIST's ACVP vectors (see tests/kat/test_kat_mlkem.c).

@@ -116,13 +116,11 @@ endif()
 if(PQC_ENABLE_KEM_MCELIECE)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/mceliece/mceliece.c
-        src/core/kem/mceliece/gf.c
-        src/core/kem/mceliece/benes.c
-        src/core/kem/mceliece/controlbits.c
-        src/core/kem/mceliece/goppa.c
-        src/core/kem/mceliece/root.c
-        src/core/kem/mceliece/decrypt.c
-        src/core/kem/mceliece/encrypt.c
+        src/core/kem/mceliece/mceliece348864.c
+        src/core/kem/mceliece/mceliece460896.c
+        src/core/kem/mceliece/mceliece6688128.c
+        src/core/kem/mceliece/mceliece6960119.c
+        src/core/kem/mceliece/mceliece8192128.c
     )
 endif()
 if(PQC_ENABLE_KEM_FRODO)
@@ -136,18 +134,20 @@ endif()
 if(PQC_ENABLE_KEM_NTRU)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/ntru/ntru.c
-        src/core/kem/ntru/owcpa.c
-        src/core/kem/ntru/poly.c
-        src/core/kem/ntru/pack.c
-        src/core/kem/ntru/sample.c
+        src/core/kem/ntru/ntruhps2048509.c
+        src/core/kem/ntru/ntruhps2048677.c
+        src/core/kem/ntru/ntruhps4096821.c
+        src/core/kem/ntru/ntruhrss701.c
     )
 endif()
 if(PQC_ENABLE_KEM_NTRUPRIME)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/ntruprime/ntruprime.c
-        src/core/kem/ntruprime/rq.c
-        src/core/kem/ntruprime/r3.c
-        src/core/kem/ntruprime/encode.c
+        src/core/kem/ntruprime/sntrup761.c
+        src/core/kem/ntruprime/sntrup857.c
+        src/core/kem/ntruprime/sntrup953.c
+        src/core/kem/ntruprime/sntrup1013.c
+        src/core/kem/ntruprime/sntrup1277.c
     )
 endif()
 
@@ -180,13 +180,14 @@ endif()
 if(PQC_ENABLE_SIG_FNDSA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/fndsa/fndsa.c
-        src/core/sig/fndsa/fft.c
-        src/core/sig/fndsa/sampler.c
-        src/core/sig/fndsa/ntru_solve.c
-        src/core/sig/fndsa/codec.c
-        src/core/sig/fndsa/keygen.c
-        src/core/sig/fndsa/sign.c
-        src/core/sig/fndsa/vrfy.c
+        src/core/sig/fndsa/ref/codec.c
+        src/core/sig/fndsa/ref/common.c
+        src/core/sig/fndsa/ref/fft.c
+        src/core/sig/fndsa/ref/fpr.c
+        src/core/sig/fndsa/ref/keygen.c
+        src/core/sig/fndsa/ref/rng.c
+        src/core/sig/fndsa/ref/sign.c
+        src/core/sig/fndsa/ref/vrfy.c
     )
 endif()
 if(PQC_ENABLE_SIG_SPHINCSPLUS)
@@ -197,33 +198,37 @@ endif()
 if(PQC_ENABLE_SIG_MAYO)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/mayo/mayo.c
-        src/core/sig/mayo/gf16.c
-        src/core/sig/mayo/oil.c
-        src/core/sig/mayo/vinegar.c
-        src/core/sig/mayo/matrix_gf16.c
+        src/core/sig/mayo/mayo1.c
+        src/core/sig/mayo/mayo2.c
+        src/core/sig/mayo/mayo3.c
+        src/core/sig/mayo/mayo5.c
     )
 endif()
 if(PQC_ENABLE_SIG_UOV)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/uov/uov.c
-        src/core/sig/uov/gf256.c
-        src/core/sig/uov/mq.c
-        src/core/sig/uov/keygen.c
+        src/core/sig/uov/uov1.c
+        src/core/sig/uov/uov3.c
+        src/core/sig/uov/uov5.c
     )
 endif()
 if(PQC_ENABLE_SIG_SNOVA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/snova/snova.c
-        src/core/sig/snova/ring.c
-        src/core/sig/snova/matrix.c
+        src/core/sig/snova/snova_24_5_4.c
+        src/core/sig/snova/snova_25_8_3.c
+        src/core/sig/snova/snova_28_17_3.c
     )
 endif()
 if(PQC_ENABLE_SIG_CROSS)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/cross/cross.c
-        src/core/sig/cross/rsdp.c
-        src/core/sig/cross/merkle.c
-        src/core/sig/cross/seed_tree.c
+        src/core/sig/cross/cross_rsdp_128_fast.c
+        src/core/sig/cross/cross_rsdp_128_small.c
+        src/core/sig/cross/cross_rsdp_192_fast.c
+        src/core/sig/cross/cross_rsdp_192_small.c
+        src/core/sig/cross/cross_rsdp_256_fast.c
+        src/core/sig/cross/cross_rsdp_256_small.c
     )
 endif()
 if(PQC_ENABLE_SIG_LMS)
@@ -360,8 +365,8 @@ if(WIN32)
         endif()
     endif()
 else()
-    # Link math library on non-Windows platforms (for floor, cos, sin, sqrt in FN-DSA)
-    # and the thread library for pthread_once (src/core/common/once.h).
+    # Link the math library on non-Windows platforms, and the thread
+    # library for pthread_once (src/core/common/once.h).
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
     if(PQC_BUILD_STATIC)
