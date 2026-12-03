@@ -326,7 +326,7 @@ static int bench_is_slow_algorithm(const char *name) {
 #define BENCH_SERIES(n_out, iters, samples, cycles, OP)                        \
     BENCH_SERIES_PRE(n_out, iters, samples, cycles, (void)0, OP)
 
-static int bench_adjusted_iterations(const char *name, int base) {
+static inline int bench_adjusted_iterations(const char *name, int base) {
     int slow = bench_is_slow_algorithm(name);
     if (slow == 2) return (base < BENCH_VERY_SLOW_ITERATIONS) ? base : BENCH_VERY_SLOW_ITERATIONS;
     if (slow == 1) return (base < BENCH_SLOW_ITERATIONS) ? base : BENCH_SLOW_ITERATIONS;
@@ -337,7 +337,7 @@ static int bench_adjusted_iterations(const char *name, int base) {
 /* Algorithm name matches filter                                               */
 /* -------------------------------------------------------------------------- */
 
-static int bench_matches_filter(const char *name) {
+static inline int bench_matches_filter(const char *name) {
     if (!g_bench_config.filter_algorithm) return 1;
     /* Case-insensitive substring match */
     const char *f = g_bench_config.filter_algorithm;
@@ -389,7 +389,7 @@ static void bench_print_table_row(FILE *f, const char *label,
     fprintf(f, "\n");
 }
 
-static void bench_print_table_sizes(FILE *f, const char *label,
+static inline void bench_print_table_sizes(FILE *f, const char *label,
                                      size_t s1, const char *n1,
                                      size_t s2, const char *n2,
                                      size_t s3, const char *n3,

@@ -45,6 +45,7 @@ static void lmots_chain_hash(uint8_t *out, const uint8_t *I, uint32_t q,
     pqc_sha256_update(&ctx, buf, 1);
     pqc_sha256_update(&ctx, x, N);
     pqc_sha256_final(&ctx, out);
+    pqc_memzero(&ctx, sizeof ctx);          /* absorbed a chain value */
 }
 
 /* Iterate chain from start_val for (end - start) steps */
@@ -63,11 +64,13 @@ static void lmots_chain(uint8_t *out, const uint8_t *start_val,
     if (start >= end) {
         memcpy(out, start_val, N);
     }
+    pqc_memzero(tmp, N);                    /* intermediate chain value */
 }
 
 /* ------------------------------------------------------------------ */
-/* Generate the i-th OTS private key chain value from seed.             */
-/* x[i] = H(I || u32(q) || u16(i) || 0xFF || SEED)                     */
+/* The i-th private key element of leaf q, from the tree's SEED         */
+/* (RFC 8554 Appendix A):                                               */
+/*   x_q[i] = H(I || u32str(q) || u16str(i) || u8str(0xff) || SEED)     */
 /* ------------------------------------------------------------------ */
 
 static void lmots_derive_chain_key(uint8_t *out, const uint8_t *I,
@@ -88,6 +91,7 @@ static void lmots_derive_chain_key(uint8_t *out, const uint8_t *I,
     pqc_sha256_update(&ctx, buf, 1);
     pqc_sha256_update(&ctx, seed, N);
     pqc_sha256_final(&ctx, out);
+    pqc_memzero(&ctx, sizeof ctx);          /* absorbed SEED */
 }
 
 /* ------------------------------------------------------------------ */
@@ -189,19 +193,15 @@ void lmots_sign(uint8_t *sig, const uint8_t *msg, size_t msglen,
     lms_store_u32(sig + pos, PQC_LMOTS_SHA256_N32_W8);
     pos += 4;
 
-    /* Randomizer C: derived from seed and q */
-    {
-        pqc_sha256_ctx ctx;
-        uint8_t buf[4];
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, I, PQC_LMS_I_LEN);
-        lms_store_u32(buf, q);
-        pqc_sha256_update(&ctx, buf, 4);
-        buf[0] = 0xFE;
-        pqc_sha256_update(&ctx, buf, 1);
-        pqc_sha256_update(&ctx, seed, N);
-        pqc_sha256_final(&ctx, C);
-    }
+    /*
+     * Randomizer C, derived from SEED the way Appendix A derives x_q[i],
+     * with i = 0xFFFD (outside 0..p-1, so never a private key element):
+     *   C = H(I || u32str(q) || u16str(0xFFFD) || u8str(0xff) || SEED).
+     * RFC 8554 only requires C to be unpredictable. This is how the
+     * RFC's own test cases were made (Test Case 2's second-level
+     * signature uses it), so that signature is reproducible.
+     */
+    lmots_derive_chain_key(C, I, q, 0xFFFD, seed);
     memcpy(sig + pos, C, N);
     pos += N;
 

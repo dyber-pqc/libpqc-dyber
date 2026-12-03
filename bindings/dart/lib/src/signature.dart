@@ -71,26 +71,49 @@ class Sig {
     }
   }
 
-  /// Sign a message.
-  Uint8List sign(Uint8List message, Uint8List secretKey) {
+  /// Sign a message (stateless schemes).
+  ///
+  /// Stateful schemes (LMS, XMSS) must use [signStateful]; calling this on
+  /// one throws a [StateError] ("not supported").
+  Uint8List sign(Uint8List message, Uint8List secretKey) =>
+      _sign(message, secretKey, stateful: false);
+
+  /// Sign a message with a stateful scheme (LMS, XMSS).
+  ///
+  /// The library advances the one-time-key index inside the secret key, so
+  /// [secretKey] is updated IN PLACE. Persist the updated key before using
+  /// the signature; reusing an old copy of the key reuses one-time keys.
+  Uint8List signStateful(Uint8List message, Uint8List secretKey) =>
+      _sign(message, secretKey, stateful: true);
+
+  Uint8List _sign(Uint8List message, Uint8List secretKey,
+      {required bool stateful}) {
     if (secretKey.length != secretKeySize) {
       throw ArgumentError('Secret key must be $secretKeySize bytes');
     }
-    final sigBuf = malloc<Uint8>(maxSignatureSize);
-    final sigLen = malloc<IntPtr>(1);
-    sigLen.value = maxSignatureSize;
-    final msgPtr = malloc<Uint8>(message.length);
-    msgPtr.asTypedList(message.length).setAll(0, message);
-    final skPtr = malloc<Uint8>(secretKey.length);
-    skPtr.asTypedList(secretKey.length).setAll(0, secretKey);
+    final maxLen = maxSignatureSize;
+    final sigBuf = malloc<Uint8>(maxLen);
+    final sigLen = malloc<Size>(1);
+    sigLen.value = maxLen;
+    final msgPtr = _copyIn(message);
+    final skPtr = _copyIn(secretKey);
     try {
-      final rc = _bindings.sigSign(_handle, sigBuf, sigLen.cast(), msgPtr, message.length, skPtr);
+      final rc = stateful
+          ? _bindings.sigSignStateful(
+              _handle, sigBuf, sigLen, msgPtr, message.length, skPtr)
+          : _bindings.sigSign(
+              _handle, sigBuf, sigLen, msgPtr, message.length, skPtr);
+      if (stateful) {
+        // Hand the advanced key back even on failure: the library may
+        // have consumed an index before failing.
+        secretKey.setAll(0, skPtr.asTypedList(secretKey.length));
+      }
       if (rc != 0) {
         throw StateError('Signature sign failed: ${_bindings.statusString(rc)}');
       }
-      final actualLen = sigLen.value;
-      return Uint8List.fromList(sigBuf.asTypedList(actualLen));
+      return Uint8List.fromList(sigBuf.asTypedList(sigLen.value));
     } finally {
+      skPtr.asTypedList(secretKey.length).fillRange(0, secretKey.length, 0);
       malloc.free(sigBuf);
       malloc.free(sigLen);
       malloc.free(msgPtr);
@@ -98,25 +121,31 @@ class Sig {
     }
   }
 
-  /// Verify a signature.
+  /// Verify a signature. Returns false for an invalid signature.
   bool verify(Uint8List message, Uint8List signature, Uint8List publicKey) {
     if (publicKey.length != publicKeySize) {
       throw ArgumentError('Public key must be $publicKeySize bytes');
     }
-    final msgPtr = malloc<Uint8>(message.length);
-    msgPtr.asTypedList(message.length).setAll(0, message);
-    final sigPtr = malloc<Uint8>(signature.length);
-    sigPtr.asTypedList(signature.length).setAll(0, signature);
-    final pkPtr = malloc<Uint8>(publicKey.length);
-    pkPtr.asTypedList(publicKey.length).setAll(0, publicKey);
+    final msgPtr = _copyIn(message);
+    final sigPtr = _copyIn(signature);
+    final pkPtr = _copyIn(publicKey);
     try {
-      final rc = _bindings.sigVerify(_handle, msgPtr, message.length, sigPtr, signature.length, pkPtr);
+      final rc = _bindings.sigVerify(
+          _handle, msgPtr, message.length, sigPtr, signature.length, pkPtr);
       return rc == 0;
     } finally {
       malloc.free(msgPtr);
       malloc.free(sigPtr);
       malloc.free(pkPtr);
     }
+  }
+
+  /// Copies [data] into native memory. Always allocates at least one byte,
+  /// because the C API rejects a NULL buffer even for an empty message.
+  static Pointer<Uint8> _copyIn(Uint8List data) {
+    final p = malloc<Uint8>(data.isEmpty ? 1 : data.length);
+    p.asTypedList(data.length).setAll(0, data);
+    return p;
   }
 
   /// Free the native signature context.

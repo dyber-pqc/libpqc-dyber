@@ -6,8 +6,10 @@
  * (up to 1.7 MB) on the heap instead of the stack and without VLAs,
  * an RNG failure is returned instead of ignored, controlbits.c and
  * int32_sort.h shift and subtract in uint32_t where int32_t would
- * overflow, and SHAKE256, the RNG and crypto_declassify come from the
- * library. See ../../README.md.
+ * overflow, gf.c, pk_gen.c and controlbits.c pass masks and bits
+ * through a value barrier so that clang keeps them branch-free, and
+ * SHAKE256, the RNG and crypto_declassify come from the library.
+ * See ../../README.md.
  */
 /* This file is for implementing the Nassimi-Sahni algorithm */
 /* See David Nassimi, Sartaj Sahni "Parallel algorithms to set up the Benes permutationnetwork" */
@@ -15,6 +17,7 @@
 
 #include <string.h>
 #include "crypto_declassify.h"
+#include "core/common/ct_barrier.h" /* libpqc-dyber */
 #include "controlbits.h"
 #include "int32_sort.h"
 typedef int16_t int16;
@@ -176,6 +179,7 @@ static void layer(int16_t *p, const unsigned char *cb, int s, int n)
       d = p[ i+j ] ^ p[ i+j+stride ];
       m = (cb[ index >> 3 ] >> (index & 7)) & 1;
       m = -m;
+      m = (int16_t) pqc_ct_barrier_u32((uint32_t) m); /* libpqc-dyber: barrier */
       d &= m;
       p[ i+j ] ^= d;
       p[ i+j+stride ] ^= d;

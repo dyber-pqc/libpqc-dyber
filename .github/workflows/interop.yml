@@ -1,0 +1,120 @@
+name: Interoperability
+
+# ML-KEM, ML-DSA and SLH-DSA against independent implementations, with keys
+# moved between them in the standard encodings. ci.yml's "interop" job
+# covers ML-DSA / SLH-DSA signing against OpenSSL (tests/interop/
+# openssl_interop.py, which also exchanges RFC 9881 / RFC 9909 DER keys);
+# this workflow adds ML-KEM:
+#
+#   openssl  ML-KEM-512/768/1024 both ways against OpenSSL >= 3.5, keys as
+#            SubjectPublicKeyInfo / PKCS#8 (RFC 9935) in the seed, expanded
+#            and both forms, written by each side and read by the other
+#   go       ML-KEM-768/1024 against Go's crypto/mlkem, including the
+#            64-byte seed private key (Go's only private-key form)
+#   liboqs   ML-KEM-512/768/1024 against liboqs, seeds through
+#            OQS_KEM_keypair_derand
+#
+# Each driver exits non-zero on any mismatch, and the jobs run them directly
+# (not under ctest, where a missing peer would be a skip).
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  openssl-mlkem:
+    name: ML-KEM vs OpenSSL >= 3.5 (SPKI / PKCS#8)
+    # ubuntu-latest (Ubuntu 26.04) ships OpenSSL 3.5, which has ML-KEM and
+    # reads and writes the RFC 9935 encodings.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build openssl
+      - name: Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPQC_BUILD_TESTS=ON
+          cmake --build build --target pqc_kem_tool
+      - name: Cross-check against OpenSSL
+        run: |
+          set -euo pipefail
+          openssl version
+          python3 tests/interop/openssl_kem_interop.py build/tests/pqc_kem_tool \
+            --require-all --openssl openssl
+
+  go-mlkem:
+    name: ML-KEM vs Go crypto/mlkem
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          # crypto/mlkem is in the standard library from Go 1.24.
+          go-version: '1.24'
+          cache: false
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPQC_BUILD_TESTS=ON
+          cmake --build build --target pqc_kem_tool
+          cd tests/interop/go
+          go vet ./...
+          go build -o "$RUNNER_TEMP/mlkem_go" .
+      - name: Cross-check against Go
+        run: |
+          set -euo pipefail
+          go version
+          python3 tests/interop/mlkem_peer_interop.py build/tests/pqc_kem_tool \
+            --peer "$RUNNER_TEMP/mlkem_go" --peer-name Go \
+            --algs ML-KEM-768,ML-KEM-1024 --rounds 10
+
+  liboqs-mlkem:
+    name: ML-KEM vs liboqs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # liboqs (MIT). Pinned by tag and commit; the build checks the commit.
+      OQS_TAG: '0.16.0'
+      OQS_COMMIT: 5a1a854b0dc9f2141bdc771c555ee60c37950183
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Build libpqc
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPQC_BUILD_TESTS=ON
+          cmake --build build --target pqc_kem_tool
+      - name: Build liboqs (ML-KEM only)
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch "$OQS_TAG" \
+            https://github.com/open-quantum-safe/liboqs.git "$RUNNER_TEMP/liboqs"
+          test "$(git -C "$RUNNER_TEMP/liboqs" rev-parse HEAD)" = "$OQS_COMMIT"
+          cmake -S "$RUNNER_TEMP/liboqs" -B "$RUNNER_TEMP/liboqs/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=OFF \
+            -DOQS_MINIMAL_BUILD="KEM_ml_kem_512;KEM_ml_kem_768;KEM_ml_kem_1024" \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/oqs"
+          cmake --build "$RUNNER_TEMP/liboqs/build" --target install
+          # The peer links liboqs alone, never libpqc.
+          cc -O2 -Wall -Wextra -Werror -I"$RUNNER_TEMP/oqs/include" \
+            tests/interop/liboqs/oqs_kem.c -L"$RUNNER_TEMP/oqs/lib" -loqs \
+            -o "$RUNNER_TEMP/oqs_kem"
+      - name: Cross-check against liboqs
+        run: |
+          set -euo pipefail
+          python3 tests/interop/mlkem_peer_interop.py build/tests/pqc_kem_tool \
+            --peer "$RUNNER_TEMP/oqs_kem" --peer-name liboqs \
+            --algs ML-KEM-512,ML-KEM-768,ML-KEM-1024 --rounds 10

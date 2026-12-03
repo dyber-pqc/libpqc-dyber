@@ -103,10 +103,7 @@ func (s *Sig) Sign(message, secretKey []byte) (signature []byte, err error) {
 	signature = make([]byte, maxSig)
 	var sigLen C.size_t
 
-	var msgPtr *C.uint8_t
-	if len(message) > 0 {
-		msgPtr = (*C.uint8_t)(unsafe.Pointer(&message[0]))
-	}
+	msgPtr := bytesPtr(message)
 
 	status := C.pqc_sig_sign(
 		s.ctx,
@@ -129,16 +126,13 @@ func (s *Sig) Verify(message, signature, publicKey []byte) error {
 		return &PQCError{Code: StatusInvalidArgument, Message: "invalid public key length"}
 	}
 
-	var msgPtr *C.uint8_t
-	if len(message) > 0 {
-		msgPtr = (*C.uint8_t)(unsafe.Pointer(&message[0]))
-	}
+	msgPtr := bytesPtr(message)
 
 	status := C.pqc_sig_verify(
 		s.ctx,
 		msgPtr,
 		C.size_t(len(message)),
-		(*C.uint8_t)(unsafe.Pointer(&signature[0])),
+		bytesPtr(signature),
 		C.size_t(len(signature)),
 		(*C.uint8_t)(unsafe.Pointer(&publicKey[0])),
 	)
@@ -157,10 +151,7 @@ func (s *Sig) SignStateful(message, secretKey []byte) (signature []byte, err err
 	signature = make([]byte, maxSig)
 	var sigLen C.size_t
 
-	var msgPtr *C.uint8_t
-	if len(message) > 0 {
-		msgPtr = (*C.uint8_t)(unsafe.Pointer(&message[0]))
-	}
+	msgPtr := bytesPtr(message)
 
 	status := C.pqc_sig_sign_stateful(
 		s.ctx,

@@ -24,6 +24,7 @@ extern "C" {
 #define PQC_MLKEM_Q             3329
 #define PQC_MLKEM_SYMBYTES      32   /* seed / shared-secret length    */
 #define PQC_MLKEM_SSBYTES       32   /* shared secret length           */
+#define PQC_MLKEM_SEEDBYTES     64   /* key-generation seed d || z     */
 #define PQC_MLKEM_POLYBYTES     384  /* 256 * 12 / 8                   */
 
 /* Maximum k across all parameter sets (ML-KEM-1024 uses k=4). */

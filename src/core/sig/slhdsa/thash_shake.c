@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "pqc/common.h"
 #include "core/common/hash/sha3.h"
 #include "slhdsa.h"
 
@@ -35,6 +36,8 @@ void slhdsa_thash_shake(uint8_t *out,
     pqc_shake256_absorb(&ctx, in, (size_t)inblocks * n);
     pqc_shake256_finalize(&ctx);
     pqc_shake256_squeeze(&ctx, out, n);
+    /* F is applied to WOTS+/FORS chain values, which are secret. */
+    pqc_memzero(&ctx, sizeof ctx);
 }
 
 /* ------------------------------------------------------------------ */
@@ -58,6 +61,7 @@ void slhdsa_prf_shake(uint8_t *out,
     pqc_shake256_absorb(&ctx, sk_seed, n);
     pqc_shake256_finalize(&ctx);
     pqc_shake256_squeeze(&ctx, out, n);
+    pqc_memzero(&ctx, sizeof ctx);
 }
 
 /* ------------------------------------------------------------------ */
@@ -84,6 +88,7 @@ void slhdsa_prf_msg_shake(uint8_t *out,
     pqc_shake256_absorb(&ctx, msg, msglen);
     pqc_shake256_finalize(&ctx);
     pqc_shake256_squeeze(&ctx, out, n);
+    pqc_memzero(&ctx, sizeof ctx);           /* absorbed SK.prf */
 }
 
 /* ------------------------------------------------------------------ */

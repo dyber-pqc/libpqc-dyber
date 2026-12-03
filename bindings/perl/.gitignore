@@ -1,0 +1,8 @@
+Makefile
+Makefile.old
+MYMETA.*
+blib/
+pm_to_blib
+Dyber.c
+Dyber.o
+Dyber.bs

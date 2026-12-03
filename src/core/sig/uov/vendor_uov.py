@@ -34,8 +34,11 @@ HEADER = ('/*\n'
           ' * licensed under Apache-2.0. Changes for libpqc-dyber: SHAKE256 and\n'
           ' * the RNG come from the library (utils_hash.h, utils_randombytes.h),\n'
           ' * randombytes() reports failure and key generation and signing\n'
-          ' * return it, and the AES-128 functions are prefixed per parameter\n'
-          ' * set (namespace.h). See ../README.md.\n'
+          ' * return it, the AES-128 functions are prefixed per parameter set\n'
+          ' * (namespace.h), and the reference\'s Valgrind markers for the\n'
+          ' * vinegar retry and pk_seed are PQC_CT_DECLASSIFY (ctgrind), and\n'
+          ' * gf16.h passes the bits it multiplies by through a value barrier\n'
+          ' * so that clang keeps them branch-free. See ../README.md.\n'
           ' */\n')
 
 
@@ -63,6 +66,49 @@ def patch(name, s):
                          '        return -2;\n'
                          '    }\n',
                          'ov.c: salt randombytes')
+    # Constant-time check (tests/ct). The reference marks two values public
+    # for Valgrind when built with _VALGRIND_ (liboqs's constant-time
+    # test): whether the vinegar's linear system was solvable, which is
+    # rejection sampling (a failed vinegar is discarded and the signer
+    # tries the next counter), and pk_seed, which is part of the public
+    # key. Those two become PQC_CT_DECLASSIFY, which is active in a
+    # PQC_CT_TESTING build. Its other _VALGRIND_ blocks stay off: the ones
+    # in sign.c and ov.c mark the key seed, sk, salt and vinegar secret,
+    # which tests/ct already does through the RNG, and the ones in
+    # blas_u32.h mark a partly initialised word defined, which would also
+    # mark the secret bytes in it public.
+    if name == 'ov.c':
+        old = ('        #if defined(_VALGRIND_)\n'
+               '        VALGRIND_MAKE_MEM_DEFINED(&l1_succ, sizeof(unsigned) );  // this is reject sampling\n'
+               '        #endif\n')
+        assert s.count(old) == 2, 'ov.c: l1_succ'
+        s = s.replace(old, '        PQC_CT_DECLASSIFY(&l1_succ, sizeof(unsigned) );  // this is reject sampling (libpqc-dyber: was _VALGRIND_ only)\n')
+        s = replace_once(s, '#include "utils_malloc.h"\n',
+                         '#include "utils_malloc.h"\n#include "core/common/ct_check.h"  // libpqc-dyber\n',
+                         'ov.c: ct_check include')
+    if name == 'gf16.h':
+        # gf16v_mul_u32() and gf256v_mul_u32() multiply by single bits of
+        # the scalar b. clang -O2 turns those multiplications into
+        # branches on b (found by ctgrind in key generation, where b comes
+        # from the secret O). A value barrier on each bit keeps them
+        # arithmetic; the result is unchanged.
+        s = replace_once(s, '#include <stdint.h>\n',
+                         '#include <stdint.h>\n#include "core/common/ct_barrier.h"  // libpqc-dyber\n',
+                         'gf16.h: ct_barrier include')
+        s, n0 = re.subn(r'\* \(b32 & 1\)', '* pqc_ct_barrier_u32(b32 & 1)', s)
+        s, n1 = re.subn(r'\* \(\(b32 >> (\d)\) & 1\)', r'* pqc_ct_barrier_u32((b32 >> \1) & 1)', s)
+        assert (n0, n1) == (2, 10), ('gf16.h: bit multiplies', n0, n1)
+    if name == 'ov_keypair.c':
+        old = ('    #if defined(_VALGRIND_)\n'
+               '    // mark pk_seed as public\n'
+               '    VALGRIND_MAKE_MEM_DEFINED(pk_seed, LEN_PKSEED );\n'
+               '    #endif\n')
+        assert s.count(old) == 3, 'ov_keypair.c: pk_seed'
+        s = s.replace(old, '    // mark pk_seed as public (libpqc-dyber: was _VALGRIND_ only)\n'
+                           '    PQC_CT_DECLASSIFY(pk_seed, LEN_PKSEED );\n')
+        s = replace_once(s, '#include "utils_malloc.h"\n',
+                         '#include "utils_malloc.h"\n#include "core/common/ct_check.h"  // libpqc-dyber\n',
+                         'ov_keypair.c: ct_check include')
     return s
 
 

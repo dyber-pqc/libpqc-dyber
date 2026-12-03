@@ -31,9 +31,15 @@ let package = Package(
             dependencies: ["Cpqc"],
             path: "Sources/PQCDyber"
         ),
+        // Benchmarks: `swift run -c release PQCDyberBench [iterations]`.
+        .executableTarget(
+            name: "PQCDyberBench",
+            dependencies: ["PQCDyber"],
+            path: "Sources/PQCDyberBench"
+        ),
         .testTarget(
             name: "PQCDyberTests",
-            dependencies: ["PQCDyber"]
+            dependencies: ["PQCDyber", "Cpqc"]
         ),
     ]
 )

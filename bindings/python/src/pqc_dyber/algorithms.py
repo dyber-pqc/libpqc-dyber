@@ -47,6 +47,17 @@ def sig_is_enabled(algorithm: str) -> bool:
     return lib.pqc_sig_is_enabled(algorithm.encode("utf-8")) != 0
 
 
+def init() -> None:
+    """Initialise the library (idempotent; loading the library already does it).
+
+    Raises:
+        PQCError: If ``pqc_init()`` reports an error.
+    """
+    from .exceptions import check_status
+
+    check_status(get_lib().pqc_init(), "pqc_init")
+
+
 def version() -> str:
     """Return the libpqc version string."""
     lib = get_lib()

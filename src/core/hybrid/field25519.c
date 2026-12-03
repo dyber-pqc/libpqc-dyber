@@ -198,7 +198,8 @@ void fe25519_neg(fe25519 h, const fe25519 f)
 /* ------------------------------------------------------------------ */
 
 #ifdef __SIZEOF_INT128__
-typedef unsigned __int128 uint128_t;
+/* __extension__: __int128 is a GNU extension, which -Wpedantic reports. */
+__extension__ typedef unsigned __int128 uint128_t;
 #else
 /* Portable 64x64 -> 128 multiply */
 typedef struct { uint64_t lo, hi; } uint128_t;

@@ -118,6 +118,51 @@ static int test_sha3_384(void) {
     return 0;
 }
 
+/*
+ * The truncated SHA-2 variants and SHA3-224 (HashML-DSA / HashSLH-DSA
+ * pre-hash functions), against NIST's published examples (csrc.nist.gov,
+ * "Examples with Intermediate Values"): the one-block "abc" message for
+ * FIPS 180-4 (SHA224.pdf, SHA384.pdf, SHA512_224.pdf, SHA512_256.pdf) and
+ * the empty message for FIPS 202 (SHA3-224_Msg0.pdf).
+ */
+static int test_prehash_variants(void) {
+    static const struct {
+        const char *name;
+        void (*fn)(uint8_t *, const uint8_t *, size_t);
+        size_t msglen;      /* of "abc" */
+        size_t len;
+        const char *hex;
+    } v[] = {
+        { "SHA-224(\"abc\")", pqc_sha224, 3, 28,
+          "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7" },
+        { "SHA-384(\"abc\")", pqc_sha384, 3, 48,
+          "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded163"
+          "1a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7" },
+        { "SHA-512/224(\"abc\")", pqc_sha512_224, 3, 28,
+          "4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa" },
+        { "SHA-512/256(\"abc\")", pqc_sha512_256, 3, 32,
+          "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23" },
+        { "SHA3-224(\"\")", pqc_sha3_224, 0, 28,
+          "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7" },
+    };
+    const uint8_t msg[] = "abc";
+    uint8_t hash[64], expected[64];
+    int fails = 0;
+    size_t i;
+
+    for (i = 0; i < sizeof v / sizeof v[0]; i++) {
+        hex_to_bytes(v[i].hex, expected, v[i].len);
+        v[i].fn(hash, msg, v[i].msglen);
+        if (memcmp(hash, expected, v[i].len) != 0) {
+            printf("  FAIL: %s\n", v[i].name);
+            fails++;
+        } else {
+            printf("  PASS: %s\n", v[i].name);
+        }
+    }
+    return fails;
+}
+
 static int test_sha3_512(void) {
     /* Test vector: SHA3-512("abc") */
     const uint8_t msg[] = "abc";
@@ -192,6 +237,7 @@ int main(void) {
     failures += test_sha3_256();
     failures += test_sha3_384();
     failures += test_sha3_512();
+    failures += test_prehash_variants();
     failures += test_shake128();
     failures += test_shake256();
 

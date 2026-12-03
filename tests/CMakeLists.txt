@@ -16,6 +16,16 @@ target_include_directories(test_sig PRIVATE ${PQC_INCLUDE_DIRS})
 add_test(NAME test_sig COMMAND test_sig)
 set_tests_properties(test_sig PROPERTIES TIMEOUT 1800)
 
+# Pre-hash signing and ML-DSA external mu: domain separation and argument
+# handling (the ACVP vectors are in test_kat_mldsa / test_kat_slhdsa).
+add_executable(test_sig_prehash unit/test_sig_prehash.c)
+target_link_libraries(test_sig_prehash PRIVATE pqc_static)
+target_include_directories(test_sig_prehash PRIVATE
+    ${PQC_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+add_test(NAME test_sig_prehash COMMAND test_sig_prehash)
+set_tests_properties(test_sig_prehash PROPERTIES TIMEOUT 600)
+
 # Concurrent first use of the algorithm registries (src/core/common/once.h).
 add_executable(test_registry_threads unit/test_registry_threads.c)
 target_link_libraries(test_registry_threads PRIVATE pqc_static)
@@ -73,6 +83,23 @@ if(PQC_ENABLE_KEM_HQC)
         ${CMAKE_CURRENT_SOURCE_DIR}/../src)
     add_test(NAME test_kat_hqc COMMAND test_kat_hqc)
     set_tests_properties(test_kat_hqc PROPERTIES TIMEOUT 1800 LABELS kat)
+endif()
+
+# FrodoKEM against the official round 3 (eFrodoKEM v1.0) KATs
+# (see tests/kat/test_kat_frodo.c). One test per parameter set, so they
+# run in parallel and each has its own time limit.
+if(PQC_ENABLE_KEM_FRODO)
+    add_executable(test_kat_frodo kat/test_kat_frodo.c kat/nist_drbg.c)
+    target_link_libraries(test_kat_frodo PRIVATE pqc_static)
+    target_include_directories(test_kat_frodo PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    foreach(set 640-AES 640-SHAKE 976-AES 976-SHAKE 1344-AES 1344-SHAKE)
+        add_test(NAME test_kat_frodo_${set}
+                 COMMAND test_kat_frodo FrodoKEM-${set})
+        set_tests_properties(test_kat_frodo_${set} PROPERTIES
+            TIMEOUT 1800 LABELS kat)
+    endforeach()
 endif()
 
 # Streamlined NTRU Prime against the official NIST round-3 KATs
@@ -204,13 +231,49 @@ if(PQC_ENABLE_SIG_MLDSA)
     set_tests_properties(test_kat_mldsa PROPERTIES
         TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
 endif()
+# The internal ML-KEM / ML-DSA entry points (seed-based key generation,
+# Encaps_internal, Sign_internal, external mu) against NIST's ACVP vectors,
+# including the ACVP "internal interface" groups (tests/kat/test_kat_internal_api.c).
+if(PQC_ENABLE_KEM_MLKEM OR PQC_ENABLE_SIG_MLDSA)
+    add_executable(test_kat_internal_api kat/test_kat_internal_api.c)
+    target_link_libraries(test_kat_internal_api PRIVATE pqc_static)
+    target_include_directories(test_kat_internal_api PRIVATE
+        ${PQC_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    add_test(NAME test_kat_internal_api
+             COMMAND test_kat_internal_api
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mlkem_acvp.txt
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mldsa_acvp.txt
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mldsa_acvp_internal.txt)
+    # Under a second optimised, about four minutes under MSan with origins.
+    set_tests_properties(test_kat_internal_api PROPERTIES
+        TIMEOUT 1200 LABELS kat SKIP_RETURN_CODE 77)
+endif()
 if(PQC_ENABLE_SIG_SLHDSA)
-    # One signing vector per parameter set here: all 168 take minutes even
-    # optimised. The CI known-answer job runs the full set (ci.yml).
-    add_test(NAME test_kat_slhdsa
-             COMMAND test_kat_sig_acvp --sample 1
-                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/slhdsa_acvp.txt)
-    set_tests_properties(test_kat_slhdsa PROPERTIES
+    # One signing vector per parameter set here (one pure, one pre-hash):
+    # all 456 take minutes even optimised. The CI known-answer job runs
+    # the full set (ci.yml). Split into four tests that ctest runs in
+    # parallel: as one test, the sanitizer builds needed over 30 minutes.
+    foreach(shard RANGE 3)
+        add_test(NAME test_kat_slhdsa_${shard}of4
+                 COMMAND test_kat_sig_acvp --sample 1 --shard ${shard}/4
+                         ${CMAKE_CURRENT_SOURCE_DIR}/kat/slhdsa_acvp.txt)
+        set_tests_properties(test_kat_slhdsa_${shard}of4 PROPERTIES
+            TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
+    endforeach()
+endif()
+
+# SubjectPublicKeyInfo / PKCS#8 key encodings and seed key generation
+# against the example keys of RFC 9935, RFC 9881 and RFC 9909
+# (tests/kat/test_kat_key_encoding.c). Labelled "kat".
+if(PQC_ENABLE_KEM_MLKEM OR PQC_ENABLE_SIG_MLDSA OR PQC_ENABLE_SIG_SLHDSA)
+    add_executable(test_kat_key_encoding kat/test_kat_key_encoding.c)
+    target_link_libraries(test_kat_key_encoding PRIVATE pqc_static)
+    target_include_directories(test_kat_key_encoding PRIVATE ${PQC_INCLUDE_DIRS})
+    add_test(NAME test_kat_key_encoding
+             COMMAND test_kat_key_encoding
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/key_encoding_rfc.txt)
+    set_tests_properties(test_kat_key_encoding PROPERTIES
         TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
@@ -225,6 +288,33 @@ if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/xmss_sha2_10_256_rfc8391.txt)
     set_tests_properties(test_kat_stateful_hbs PROPERTIES
         TIMEOUT 600 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
+# Reserve-then-sign API for LMS and XMSS (pqc_sig_stateful_*, see
+# docs/stateful-signatures.md), and the file-backed example built from
+# docs/examples/stateful_sign_file.c, run in a scratch directory. Each LMS
+# or XMSS signature rebuilds a 2^10-leaf tree, so both are slow under
+# MemorySanitizer; their names start with "test_sig", which the MSan jobs
+# in ci.yml and security.yml already exclude (as for test_kat_stateful_hbs).
+if(PQC_ENABLE_SIG_LMS OR PQC_ENABLE_SIG_XMSS)
+    add_executable(test_sig_stateful unit/test_sig_stateful.c)
+    target_link_libraries(test_sig_stateful PRIVATE pqc_static)
+    target_include_directories(test_sig_stateful PRIVATE ${PQC_INCLUDE_DIRS})
+    add_test(NAME test_sig_stateful COMMAND test_sig_stateful)
+    # About 3 minutes in an MSVC Debug build (16 signatures, 2 keygens).
+    set_tests_properties(test_sig_stateful PROPERTIES
+        TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+    add_executable(stateful_sign_file ../docs/examples/stateful_sign_file.c)
+    target_link_libraries(stateful_sign_file PRIVATE pqc_static)
+    target_include_directories(stateful_sign_file PRIVATE ${PQC_INCLUDE_DIRS})
+    set(PQC_STATEFUL_EXAMPLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/stateful_example)
+    file(MAKE_DIRECTORY ${PQC_STATEFUL_EXAMPLE_DIR})
+    add_test(NAME test_sig_stateful_example
+             COMMAND stateful_sign_file --self-test
+             WORKING_DIRECTORY ${PQC_STATEFUL_EXAMPLE_DIR})
+    set_tests_properties(test_sig_stateful_example PROPERTIES
+        TIMEOUT 600 SKIP_RETURN_CODE 77)
 endif()
 
 # LMS verification against the RFC 8554 Appendix F test cases
@@ -257,6 +347,37 @@ if(PQC_ENABLE_HYBRID)
                      ${CMAKE_CURRENT_SOURCE_DIR}/kat/wycheproof)
     set_tests_properties(test_kat_wycheproof PROPERTIES
         TIMEOUT 300 LABELS kat SKIP_RETURN_CODE 77)
+endif()
+
+# The standard hybrids (docs/algorithms/hybrids.md), against published
+# vectors. They call the derandomised internals, so they need the source
+# tree. Labelled "kat".
+#   test_kat_xwing            draft-connolly-cfrg-xwing-kem-11 Appendix C
+#   test_kat_composite_mldsa  RFC 10073 Appendix D and E
+#   test_kat_tls_hybrid       RFC 10024 groups, built from ACVP ML-KEM,
+#                             RFC 7748, CAVP and Wycheproof vectors
+if(PQC_ENABLE_HYBRID)
+    foreach(t test_kat_xwing test_kat_composite_mldsa test_kat_tls_hybrid)
+        add_executable(${t} kat/${t}.c)
+        target_link_libraries(${t} PRIVATE pqc_static)
+        target_include_directories(${t} PRIVATE
+            ${PQC_INCLUDE_DIRS}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    endforeach()
+    add_test(NAME test_kat_xwing
+             COMMAND test_kat_xwing ${CMAKE_CURRENT_SOURCE_DIR}/kat/xwing_draft11.txt)
+    add_test(NAME test_kat_composite_mldsa
+             COMMAND test_kat_composite_mldsa
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/composite_mldsa_rfc10073.txt)
+    add_test(NAME test_kat_tls_hybrid
+             COMMAND test_kat_tls_hybrid
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/mlkem_acvp.txt
+                     ${CMAKE_CURRENT_SOURCE_DIR}/kat/wycheproof)
+    # test_kat_tls_hybrid does about 900 ML-KEM-768 decapsulations: under
+    # a second in a Release build, about 200 s under MemorySanitizer.
+    set_tests_properties(test_kat_xwing test_kat_composite_mldsa
+                         test_kat_tls_hybrid PROPERTIES
+        TIMEOUT 1800 LABELS kat SKIP_RETURN_CODE 77)
 endif()
 
 # Security audit regression tests.
@@ -340,7 +461,7 @@ endif()
 # Interoperability with an independent implementation (OpenSSL >= 3.5).
 # Labelled "interop", not "kat": it needs an external OpenSSL, and returns
 # 77 (skipped) where that OpenSSL lacks ML-DSA / SLH-DSA.
-add_executable(pqc_sig_tool interop/pqc_sig_tool.c)
+add_executable(pqc_sig_tool interop/pqc_sig_tool.c interop/interop_io.c)
 target_link_libraries(pqc_sig_tool PRIVATE pqc_static)
 target_include_directories(pqc_sig_tool PRIVATE ${PQC_INCLUDE_DIRS})
 find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -355,12 +476,40 @@ if(Python3_Interpreter_FOUND AND PQC_OPENSSL_EXECUTABLE)
                          TIMEOUT 900 LABELS interop SKIP_RETURN_CODE 77)
 endif()
 
+# ML-KEM and its key encodings against OpenSSL >= 3.5, Go's crypto/mlkem
+# and liboqs (tests/interop/*_interop.py, .github/workflows/interop.yml).
+add_executable(pqc_kem_tool interop/pqc_kem_tool.c interop/interop_io.c)
+target_link_libraries(pqc_kem_tool PRIVATE pqc_static)
+target_include_directories(pqc_kem_tool PRIVATE ${PQC_INCLUDE_DIRS})
+if(Python3_Interpreter_FOUND AND PQC_OPENSSL_EXECUTABLE)
+    add_test(NAME test_openssl_kem_interop
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/interop/openssl_kem_interop.py
+                     $<TARGET_FILE:pqc_kem_tool>
+                     --openssl ${PQC_OPENSSL_EXECUTABLE})
+    set_tests_properties(test_openssl_kem_interop PROPERTIES
+                         TIMEOUT 600 LABELS interop SKIP_RETURN_CODE 77)
+endif()
+
 # Constant-time check (ctgrind). Run through tests/ct/run_ctgrind.py, which
 # starts one Valgrind process per algorithm; see that script.
 if(PQC_ENABLE_CT_TESTING)
     add_executable(test_ct ct/test_ct.c)
     target_link_libraries(test_ct PRIVATE pqc_static)
     target_include_directories(test_ct PRIVATE ${PQC_INCLUDE_DIRS})
+endif()
+
+# Statistical timing test (dudect-style Welch t-test; tests/ct/test_dudect.c).
+# Not a ctest test: it runs for minutes and its result depends on the
+# machine. The weekly "timing" workflow builds and runs it.
+option(PQC_BUILD_DUDECT "Build the dudect-style timing test" OFF)
+if(PQC_BUILD_DUDECT)
+    add_executable(test_dudect ct/test_dudect.c)
+    target_link_libraries(test_dudect PRIVATE pqc_static)
+    target_include_directories(test_dudect PRIVATE ${PQC_INCLUDE_DIRS})
+    if(UNIX)
+        target_link_libraries(test_dudect PRIVATE m)
+    endif()
 endif()
 
 # libFuzzer targets; see tests/fuzz/*.c for the input layouts. Each is also
@@ -371,7 +520,7 @@ endif()
 # build.sh builds the library and links the same sources with
 # $LIB_FUZZING_ENGINE.
 if(PQC_BUILD_FUZZERS)
-    foreach(fz fuzz_sig_verify fuzz_kem)
+    foreach(fz fuzz_sig_verify fuzz_kem fuzz_key_decode)
         add_executable(${fz} fuzz/${fz}.c)
         target_link_libraries(${fz} PRIVATE pqc_static)
         target_include_directories(${fz} PRIVATE ${PQC_INCLUDE_DIRS})
@@ -380,4 +529,39 @@ if(PQC_BUILD_FUZZERS)
         add_test(NAME ${fz}_smoke COMMAND ${fz} -runs=2000 -seed=1)
         set_tests_properties(${fz}_smoke PROPERTIES TIMEOUT 1800 LABELS fuzz)
     endforeach()
+endif()
+
+# Random number generator: arguments, pqc_set_rng(), and fork safety (a
+# child after fork() must never repeat its parent's output). The fork part
+# runs on POSIX only.
+add_executable(test_rng unit/test_rng.c)
+target_link_libraries(test_rng PRIVATE pqc_static)
+if(NOT WIN32)
+    target_link_libraries(test_rng PRIVATE Threads::Threads)
+endif()
+target_include_directories(test_rng PRIVATE ${PQC_INCLUDE_DIRS})
+add_test(NAME test_rng COMMAND test_rng)
+set_tests_properties(test_rng PROPERTIES TIMEOUT 300)
+
+# No secret data left on the stack after keygen, encaps, decaps or signing,
+# for every algorithm (docs/zeroization.md). Skipped (77) under ASan, MSan
+# and MSVC /RTC, where the stack cannot be inspected this way.
+add_executable(test_zeroize unit/test_zeroize.c)
+target_link_libraries(test_zeroize PRIVATE pqc_static)
+target_include_directories(test_zeroize PRIVATE ${PQC_INCLUDE_DIRS})
+add_test(NAME test_zeroize COMMAND test_zeroize)
+set_tests_properties(test_zeroize PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+
+# The shared library exports exactly the PQC_API functions and nothing
+# internal (C_VISIBILITY_PRESET hidden in the top-level CMakeLists.txt).
+# ELF only: reads the dynamic symbol table with nm -D.
+if(TARGET pqc_shared AND CMAKE_NM AND CMAKE_SYSTEM_NAME MATCHES "Linux|FreeBSD")
+    add_test(NAME test_exported_symbols
+             COMMAND ${CMAKE_COMMAND}
+                     -DNM=${CMAKE_NM}
+                     -DLIB=$<TARGET_FILE:pqc_shared>
+                     -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/..
+                     -DHYBRID=${PQC_ENABLE_HYBRID}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_exports.cmake)
+    set_tests_properties(test_exported_symbols PROPERTIES TIMEOUT 60)
 endif()

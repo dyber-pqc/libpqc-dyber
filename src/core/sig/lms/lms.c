@@ -14,7 +14,8 @@
  *
  * Secret key layout (64 bytes):
  *   [0..15]  I (tree identifier)
- *   [16..47] SEED (master seed)
+ *   [16..47] SEED (the LM-OTS private keys and randomizers are derived
+ *            from it as in RFC 8554 Appendix A; see lmots.c)
  *   [48..51] q (current leaf index, big-endian u32)
  *   [52..55] LMS type (big-endian u32)
  *   [56..59] LMOTS type (big-endian u32)
@@ -60,7 +61,10 @@ static pqc_status_t lms_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
     rc = pqc_randombytes(I, PQC_LMS_I_LEN);
     if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
     rc = pqc_randombytes(seed, N);
-    if (rc != PQC_OK) return PQC_ERROR_RNG_FAILED;
+    if (rc != PQC_OK) {
+        pqc_memzero(seed, N);       /* a failing RNG may write part of it */
+        return PQC_ERROR_RNG_FAILED;
+    }
 
     /* Build secret key */
     memcpy(sk + 0, I, PQC_LMS_I_LEN);       /* I */
@@ -91,10 +95,14 @@ static pqc_status_t lms_keygen_impl(uint8_t *pk, uint8_t *sk, int h,
 /* Stateful signing                                                     */
 /* ------------------------------------------------------------------ */
 
-static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
-                                             const uint8_t *msg, size_t msglen,
-                                             uint8_t *sk, int h,
-                                             uint32_t expected_lms_type)
+/*
+ * Not static: tests/kat/test_kat_lms_rfc8554.c signs with h = 5 to
+ * reproduce the RFC 8554 Test Case 2 second-level signature.
+ */
+pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
+                                    const uint8_t *msg, size_t msglen,
+                                    uint8_t *sk, int h,
+                                    uint32_t expected_lms_type)
 {
     const uint8_t *I = sk;
     const uint8_t *seed = sk + 16;
@@ -124,25 +132,12 @@ static pqc_status_t lms_sign_stateful_impl(uint8_t *sig, size_t *siglen,
     lms_store_u32(sig + pos, q);
     pos += 4;
 
-    /* LM-OTS signature (4 + N + P*N bytes) */
-    {
-        uint8_t leaf_seed[N];
-        uint8_t buf[4];
-        pqc_sha256_ctx ctx;
-
-        /* Derive per-leaf seed */
-        pqc_sha256_init(&ctx);
-        pqc_sha256_update(&ctx, I, PQC_LMS_I_LEN);
-        lms_store_u32(buf, q);
-        pqc_sha256_update(&ctx, buf, 4);
-        pqc_sha256_update(&ctx, seed, N);
-        pqc_sha256_final(&ctx, leaf_seed);
-
-        lmots_sign(sig + pos, msg, msglen, I, q, leaf_seed);
-        pos += PQC_LMOTS_SIGBYTES;
-
-        pqc_memzero(leaf_seed, N);
-    }
+    /*
+     * LM-OTS signature (4 + N + P*N bytes) with leaf q's private key,
+     * derived from SEED as in RFC 8554 Appendix A.
+     */
+    lmots_sign(sig + pos, msg, msglen, I, q, seed);
+    pos += PQC_LMOTS_SIGBYTES;
 
     /* LMS type (4 bytes) */
     lms_store_u32(sig + pos, lms_type);
@@ -307,6 +302,43 @@ pqc_status_t lms_verify_impl(const uint8_t *msg, size_t msglen,
 }
 
 /* ------------------------------------------------------------------ */
+/* Secret key index access, for pqc_sig_stateful_* (sig_stateful.c).    */
+/* q is the index of the next unused LM-OTS key.  A key stored by a     */
+/* reservation can hold q == 2^h: valid, and exhausted.                 */
+/* ------------------------------------------------------------------ */
+
+static pqc_status_t lms_sk_get_index_impl(const uint8_t *sk, int h,
+                                          uint32_t expected_lms_type,
+                                          uint64_t *index,
+                                          uint64_t *max_signatures)
+{
+    const uint32_t num_leaves = (uint32_t)1 << h;
+    uint32_t q;
+
+    if (lms_load_u32(sk + 52) != expected_lms_type ||
+        lms_load_u32(sk + 56) != PQC_LMOTS_SHA256_N32_W8 ||
+        lms_load_u32(sk + 60) != (uint32_t)h) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+    q = lms_load_u32(sk + 48);
+    if (q > num_leaves) {
+        return PQC_ERROR_INVALID_KEY;
+    }
+    *index = q;
+    *max_signatures = num_leaves;
+    return PQC_OK;
+}
+
+static pqc_status_t lms_sk_set_index_impl(uint8_t *sk, int h, uint64_t index)
+{
+    if (index > ((uint64_t)1 << h)) {
+        return PQC_ERROR_INVALID_ARGUMENT;
+    }
+    lms_store_u32(sk + 48, (uint32_t)index);
+    return PQC_OK;
+}
+
+/* ------------------------------------------------------------------ */
 /* Per-height dispatch                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -324,7 +356,15 @@ static pqc_status_t name##_sign_stateful(uint8_t *sig, size_t *siglen,       \
                                           const uint8_t *msg, size_t msglen,  \
                                           uint8_t *sk)                        \
 { return lms_sign_stateful_impl(sig, siglen, msg, msglen, sk, (height),      \
-                                (lms_type_id)); }
+                                (lms_type_id)); }                             \
+                                                                              \
+static pqc_status_t name##_sk_get_index(const uint8_t *sk, uint64_t *index,  \
+                                         uint64_t *max_signatures)            \
+{ return lms_sk_get_index_impl(sk, (height), (lms_type_id), index,          \
+                               max_signatures); }                             \
+                                                                              \
+static pqc_status_t name##_sk_set_index(uint8_t *sk, uint64_t index)         \
+{ return lms_sk_set_index_impl(sk, (height), index); }
 
 LMS_DEFINE_OPS(lms_sha256_h10, 10, PQC_LMS_SHA256_M32_H10)
 LMS_DEFINE_OPS(lms_sha256_h15, 15, PQC_LMS_SHA256_M32_H15)
@@ -347,6 +387,8 @@ static const pqc_sig_vtable_t lms_sha256_h10_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h10_verify,
     .sign_stateful  = lms_sha256_h10_sign_stateful,
+    .sk_get_index   = lms_sha256_h10_sk_get_index,
+    .sk_set_index   = lms_sha256_h10_sk_set_index,
 };
 
 static const pqc_sig_vtable_t lms_sha256_h15_vtable = {
@@ -361,6 +403,8 @@ static const pqc_sig_vtable_t lms_sha256_h15_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h15_verify,
     .sign_stateful  = lms_sha256_h15_sign_stateful,
+    .sk_get_index   = lms_sha256_h15_sk_get_index,
+    .sk_set_index   = lms_sha256_h15_sk_set_index,
 };
 
 static const pqc_sig_vtable_t lms_sha256_h20_vtable = {
@@ -375,6 +419,8 @@ static const pqc_sig_vtable_t lms_sha256_h20_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h20_verify,
     .sign_stateful  = lms_sha256_h20_sign_stateful,
+    .sk_get_index   = lms_sha256_h20_sk_get_index,
+    .sk_set_index   = lms_sha256_h20_sk_set_index,
 };
 
 static const pqc_sig_vtable_t lms_sha256_h25_vtable = {
@@ -389,6 +435,8 @@ static const pqc_sig_vtable_t lms_sha256_h25_vtable = {
     .sign           = NULL,
     .verify         = lms_sha256_h25_verify,
     .sign_stateful  = lms_sha256_h25_sign_stateful,
+    .sk_get_index   = lms_sha256_h25_sk_get_index,
+    .sk_set_index   = lms_sha256_h25_sk_set_index,
 };
 
 /* ------------------------------------------------------------------ */

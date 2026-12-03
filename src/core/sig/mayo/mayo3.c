@@ -9,4 +9,5 @@
 #define MAYO_VARIANT        MAYO_3
 #define MAYO_VTABLE_NAME    PQC_SIG_MAYO_3
 #define MAYO_SECURITY_LEVEL PQC_SECURITY_LEVEL_3
+#define MAYO_STACK_KIB      102   /* measured stack use, KiB (docs/zeroization.md) */
 #include "mayo_level.inc"

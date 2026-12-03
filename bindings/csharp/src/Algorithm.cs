@@ -33,7 +33,18 @@ namespace Dyber.PQC
         public const string FnDsa512 = "FN-DSA-512";
         public const string FnDsa1024 = "FN-DSA-1024";
 
-        // Hybrid algorithm constants
+        // Standard hybrid KEMs (RFC 10024, X-Wing)
+        public const string X25519MlKem768 = "X25519MLKEM768";
+        public const string SecP256r1MlKem768 = "SecP256r1MLKEM768";
+        public const string XWing = "X-Wing";
+
+        // Composite ML-DSA (RFC 10073)
+        public const string MlDsa44Ed25519Sha512 = "MLDSA44-Ed25519-SHA512";
+        public const string MlDsa44EcdsaP256Sha256 = "MLDSA44-ECDSA-P256-SHA256";
+        public const string MlDsa65Ed25519Sha512 = "MLDSA65-Ed25519-SHA512";
+        public const string MlDsa65EcdsaP256Sha512 = "MLDSA65-ECDSA-P256-SHA512";
+
+        // Deprecated library-specific hybrids
         public const string MlKem768X25519 = "ML-KEM-768+X25519";
         public const string MlKem1024P256 = "ML-KEM-1024+P256";
         public const string MlDsa65Ed25519 = "ML-DSA-65+Ed25519";
@@ -82,6 +93,17 @@ namespace Dyber.PQC
         /// </summary>
         public static bool IsSignatureEnabled(string algorithm) =>
             NativeMethods.pqc_sig_is_enabled(algorithm) != 0;
+
+        /// <summary>
+        /// Initialise the native library (idempotent).
+        /// </summary>
+        /// <exception cref="InvalidOperationException">If pqc_init() fails.</exception>
+        public static void Init()
+        {
+            int rc = NativeMethods.pqc_init();
+            if (rc != 0)
+                throw new InvalidOperationException($"pqc_init failed with status {rc}");
+        }
 
         /// <summary>
         /// Returns the library version string.

@@ -64,11 +64,12 @@ What CI verifies:
 - Constant-time execution, with the ctgrind approach: `tests/ct/test_ct`
   marks every byte from the RNG as undefined to Valgrind, which then
   reports any branch or memory address derived from secret data. Blocking
-  for ML-KEM, ML-DSA, SLH-DSA, BIKE, FrodoKEM, MAYO, the hybrid schemes,
-  LMS-SHA256-H10 and XMSS-SHA2-10-256 (`tests/ct/ct_gate.txt`); run
-  weekly, and reported, for every algorithm. This covers the paths the
-  test exercises in a gcc -O2 x86-64 build; it does not see
-  variable-time instructions or what other compilers emit.
+  for every shipped algorithm except the experimental SNOVA
+  (`tests/ct/ct_gate.txt`), under gcc -O2 and clang -O2 on x86-64; run on
+  ARM64 too (advisory). It covers the code paths the test exercises in
+  those builds; it does not see variable-time CPU instructions or what
+  other compilers emit. A weekly dudect-style test measures timing
+  statistically.
 - ML-KEM against NIST's ACVP vectors for FIPS 203 (key generation,
   encapsulation, decapsulation and the section 7.2 / 7.3 input checks;
   240 tests)
@@ -100,22 +101,13 @@ What CI verifies:
 
 Design intent that CI does **not** yet verify:
 
-- Constant-time execution of Classic McEliece, NTRU, Streamlined NTRU
-  Prime, FN-DSA, UOV and CROSS. They reproduce their official
-  known-answer tests but are not yet in the ctgrind gate. FN-DSA's
-  remaining ctgrind reports are rejection loops the algorithm defines,
-  public RNG output and key-validity checks (see
-  `src/core/sig/fndsa/README.md`). SNOVA's reference code is not constant
-  time, and SNOVA is still experimental.
-- Known-answer vectors for FrodoKEM, which round-trips but is not yet
-  checked against its KATs, and for LMS key generation (below).
-- LMS key generation against RFC 8554 Test Case 2. LM-OTS private keys
-  are derived from H(I || q || SEED) rather than directly from SEED as in
-  RFC 8554 Appendix A, which is optional, so the RFC's public key for a
-  given SEED and I is not reproduced.
-- HashML-DSA / HashSLH-DSA (pre-hash signing), which is not implemented,
-  and the internal and external-mu signing interfaces, which are not
-  exposed, so their ACVP vectors cannot be run.
+- Constant-time execution of SNOVA, whose reference code uses table
+  lookups on secret data; SNOVA is experimental.
+- LMS key generation against NIST ACVP vectors: the published ACVP LMS
+  vectors cover only parameter sets this library does not implement (M24,
+  W1/W2). LMS keys are checked against RFC 8554 Test Case 2 instead.
+- SLH-DSA's internal signing interface, which is not exposed, so its ACVP
+  internal-interface vectors are not run.
 - Fuzzing at OSS-Fuzz scale. ClusterFuzzLite fuzzes signature
   verification and KEM decapsulation / encapsulation (`tests/fuzz/`) for
   10 minutes on each pull request and an hour a day per sanitizer; that
@@ -123,21 +115,23 @@ Design intent that CI does **not** yet verify:
   fuzzed with attacker-chosen keys only, because setting up valid keys
   for them is too slow under AddressSanitizer.
 
-Secret key material is zeroized on deallocation.
+Secret material is wiped on every exit path and the stack after each
+operation; see `docs/zeroization.md`. The threat model is
+`docs/threat-model.md`.
 
 ## Implementation status
 
 Every algorithm family is tested against an independent reference:
 - ML-KEM, ML-DSA and SLH-DSA against NIST's ACVP vectors;
-- HQC, BIKE, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA,
-  MAYO, UOV, CROSS and SNOVA against their official known-answer files;
+- HQC, BIKE, FrodoKEM, Classic McEliece, NTRU, Streamlined NTRU Prime,
+  FN-DSA, MAYO, UOV, CROSS and SNOVA against their official known-answer
+  files;
 - LMS against RFC 8554 and XMSS against an RFC 8391 vector;
 - the classical halves of the hybrid schemes against RFC, NIST CAVP and
   Wycheproof vectors.
 
-Two families are not checked against known-answer files: FrodoKEM, which
-only round-trips, and SNOVA-28-17-3, which is not a SNOVA parameter set
-and has none. SNOVA is the one family still hidden behind
+One parameter set is not checked against known-answer files:
+SNOVA-28-17-3, which is not a SNOVA parameter set and has none. SNOVA is the one family still hidden behind
 `pqc_set_experimental(1)`, because of SNOVA-28-17-3. The "Known issues"
 section of CHANGELOG.md is the maintained list; it is kept specific on
 purpose.

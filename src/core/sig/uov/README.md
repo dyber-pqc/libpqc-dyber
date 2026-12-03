@@ -47,6 +47,11 @@ AVX2, SSE, NEON or GFNI code, compiled with `_OV_CLASSIC` and without
 - `namespace.h` prefixes the four fixsliced AES-128 functions by
   parameter set. Every other external symbol already goes through the
   reference's own `PQOV_NAMESPACE()` (`params.h`).
+- For the constant-time check: the reference's Valgrind markers for
+  pk_seed (`ov_keypair.c`) and the vinegar retry (`ov.c`) are
+  `PQC_CT_DECLASSIFY`, and `gf16.h` passes the bits that
+  `gf16v_mul_u32()` and `gf256v_mul_u32()` multiply by through a value
+  barrier. See Constant time below.
 
 The public matrices P1 and P2 are expanded from a 16-byte public seed with
 AES-128 in counter mode; the library has no AES, so the reference's own
@@ -76,10 +81,37 @@ Like the upstream code, `blas_u32.h` reads and writes byte vectors through
   It also verifies every signature and checks that a one-bit change to
   the message or the signature is rejected. ctest runs one test per
   parameter set (`test_kat_uov_Is`, `_III`, `_V`).
-- UOV is not yet in the ctgrind gate (`tests/ct/ct_gate.txt`). The
-  reference marks its rejection-sampling bit and the public seed as
-  public for Valgrind under `_VALGRIND_`; those annotations are not wired
-  to the library's `PQC_CT_DECLASSIFY` yet.
+- UOV is in the ctgrind gate (`tests/ct/ct_gate.txt`): key generation and
+  signing are clean under gcc -O2 and clang -O2 on x86-64 (see
+  Constant time below).
+
+## Constant time
+
+Run under `tests/ct/run_ctgrind.py`, the reference reported five sites per
+parameter set with gcc -O2, and seven more with clang -O2:
+
+- **pk_seed** (the AES-128 key schedule in `aes128_keyschedule_ffs_lut`,
+  four table lookups in key generation). pk_seed is half of the public key
+  and the matrices P1 and P2 are expanded from it, so this is not a leak.
+- **The vinegar retry** (`ov_sign`): if the linear system for a vinegar
+  vector has no unique solution, signing discards the vinegar and tries the
+  next counter. Only the number of attempts is revealed.
+- **gf16v_mul_u32 / gf256v_mul_u32** (clang only, key generation, where
+  the scalar comes from the secret O): clang -O2 turned each multiplication
+  by a single bit of the scalar into a branch on that bit. A real leak in
+  a clang build.
+
+The reference already marks the first two as public for Valgrind when
+built with `_VALGRIND_` (liboqs's constant-time test). `vendor_uov.py`
+turns exactly those two markers into `PQC_CT_DECLASSIFY`, which is active
+in a `PQC_CT_TESTING` build. The reference's other `_VALGRIND_` blocks stay
+off: the ones in `sign.c` and `ov.c` mark the key seed, sk, salt and
+vinegar secret, which `tests/ct` already does through the RNG, and the ones
+in `blas_u32.h` mark a partly initialised word defined, which would also
+mark the secret bytes in it public. For the third, `gf16.h` passes each bit
+through `pqc_ct_barrier_u32()` (`src/core/common/ct_barrier.h`), which
+hides from the compiler that it is 0 or 1; the products are unchanged and
+the KATs still reproduce.
 
 ## Updating
 

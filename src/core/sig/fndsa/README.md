@@ -29,8 +29,14 @@ changes, each marked in the file header:
 - `nist.c` and `api.h`, the NIST API wrapper, are replaced by `fndsa.c`
   (below).
 - `fpr.h`: `fpr_floor()`'s final mask goes through `fpr_value_barrier()`,
-  so gcc -O2 cannot compile it into a branch on secret data (see Constant
-  time). The output is unchanged; the KATs still reproduce.
+  so gcc -O2 cannot compile it into a branch on secret data, and
+  `fpr_rint()` puts its exponent through `pqc_ct_barrier_u32()` (see
+  Constant time). The output is unchanged; the KATs still reproduce.
+- `inner.h` defines `fndsa_ct_public()`; `sign.c`, `keygen.c`, `vrfy.c`
+  and `codec.c` use it to mark rejection-sampling outcomes public, and
+  `codec.c` and `vrfy.c` check the secret key without branching per
+  coefficient; `keygen.c`'s `zint_norm_zero()` uses a value barrier. See
+  Constant time.
 
 The later `Falcon-impl-20211101.zip` differs from the round 3 code only
 in `falcon.c`, the high-level API, which neither package's NIST wrapper
@@ -104,33 +110,64 @@ bits per coefficient), secret key `0x50 + logn | f | g | F`.
 
 ## Constant time
 
-FN-DSA is not in the ctgrind gate (`tests/ct/ct_gate.txt`). Run under
-`tests/ct/run_ctgrind.py` (gcc 14, -O2, x86-64), each parameter set
-reports the same 28 sites, none of them a leak of secret data:
+FN-DSA is in the ctgrind gate (`tests/ct/ct_gate.txt`): key generation and
+signing are clean under `tests/ct/run_ctgrind.py` with gcc -O2 and clang
+-O2 on x86-64. Getting there took the following, all made by
+`vendor_fndsa.py` (except the three in `fndsa.c`) and none changing what
+any function computes for a valid input; the KATs still reproduce.
 
-- 17 are rejection loops on secret values, which the algorithm defines
-  and the reference treats as public: key generation retries until f and
-  g are short, invertible and solve the NTRU equation
-  (`poly_small_mkgauss`, `pqc_fndsa_keygen`, `pqc_fndsa_compute_public`,
-  `solve_NTRU*`, `poly_big_to_small`), and signing retries a Gaussian
-  sample until it is accepted (`pqc_fndsa_sampler`, `BerExp`) and the
-  whole signature until it is short enough (`do_sign_dyn`). They reveal
-  how many candidates were discarded.
-- 7 are on values that are public but come from the RNG, which `test_ct`
-  marks secret: the nonce (`hash_to_point_vartime`), s2 while it is
-  encoded into the signature (`comp_encode`) and the public key
-  (`modq_encode`).
-- 4 are validity checks on the secret key that every valid key passes
-  (`trim_i8_encode`, `trim_i8_decode`, `complete_private`).
-One more site, a real leak, is fixed. `fpr_floor()` is branch-free in
-the reference source, but gcc -O2 compiled its final mask into a
-conditional jump; inlined into the Gaussian sampler, it branched once per
-sample on whether the secret centre's absolute value is below 0.5.
-`vendor_fndsa.py` now routes that mask through `fpr_value_barrier()` (an
-empty `asm` that hides the value from the optimiser; a volatile round trip
-on other compilers), and the site no longer appears. The 28 remaining
-sites need declassification annotations, or a reasoned exception list,
-before FN-DSA can join the gate.
+**Real leaks, fixed.**
+
+- `fpr_floor()` is branch-free in the reference source, but gcc -O2
+  compiled its final mask into a conditional jump; inlined into the
+  Gaussian sampler, it branched once per sample on whether the secret
+  centre's absolute value is below 0.5. The mask goes through
+  `fpr_value_barrier()` (an empty `asm` that hides the value from the
+  optimiser; a volatile round trip on other compilers).
+- The secret key's validity checks returned at the first bad coefficient:
+  `trim_i8_encode()` (range of f, g, F when the key is encoded),
+  `trim_i8_decode()` (the forbidden value -2^(bits-1) when it is decoded)
+  and `complete_private()` (f invertible mod q, and G in range, when
+  signing). They now check every coefficient without branching and
+  branch once, on the overall result, which is marked public: every valid
+  key passes, so the branch says nothing about one. (This differs from the
+  reference only for an invalid key, which is rejected either way.)
+- clang -O2 compiled `zint_norm_zero()`'s masked update into a branch on
+  the secret value it compares (key generation). The mask goes through
+  `pqc_ct_barrier_u32()` (`core/common/ct_barrier.h`).
+
+**Public by the specification, declassified** (`fndsa_ct_public()` in
+`inner.h`, a `PQC_CT_DECLASSIFY` that returns its argument; each use is
+commented):
+
+- Rejection sampling whose rejected candidates are discarded: in key
+  generation, a coefficient out of range in `poly_small_mkgauss()` (never
+  happens for N = 512 or 1024) and the redraw of the last coefficient
+  until the sum is odd; (f, g) too long, its Gram-Schmidt norm too large,
+  f not invertible mod q (`compute_public()`), and every failure of the
+  NTRU solver (`solve_NTRU*`, `poly_big_to_small()`; the reference's
+  comments note that each means (f, g) is discarded). In signing, the
+  sampler's accept/reject (SamplerZ, algorithm 15 of the specification, is
+  isochronous: its acceptance rate depends on neither the centre nor
+  sigma) and the signature-norm check (a signature that is too long is
+  discarded and signing restarts with fresh randomness).
+- `BerExp()`'s lazy comparison: algorithm 14 of the specification says of
+  this loop that it "does not need to be done in constant-time". It reads
+  another random byte only when the last one equalled the byte of z, with
+  probability 1/256 whatever z is, and the number of bytes it reads is part
+  of the specified algorithm (the KATs depend on it).
+- In `fndsa.c`: the public key h, which `modq_encode()` branches on; the
+  nonce, which is in the signature and makes hm = HashToPoint(nonce ||
+  message) public (`hash_to_point_vartime()` samples by rejection, as the
+  specification's HashToPoint does); and s2, which is the signature and
+  which `comp_encode()` branches on.
+
+**A limit of the checker.** clang -O2 vectorises the loops that call
+`fpr_rint()` (signing's s2 loop and the NTRU solver's rounding loops) and
+shifts by the secret exponent with vector shifts. Those take constant time
+on x86, but memcheck requires a vector shift's count to be defined and
+reports it. A barrier on the per-element exponent in `fpr_rint()` keeps
+the loops scalar so that ctgrind checks them; the result is the same.
 
 ## Updating
 

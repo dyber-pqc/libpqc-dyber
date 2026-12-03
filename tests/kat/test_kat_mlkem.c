@@ -16,6 +16,7 @@
  *            ciphertexts that must be implicitly rejected)
  *   ekcheck  FIPS 203 sec. 7.2 modulus check on ek            (30)
  *   dkcheck  FIPS 203 sec. 7.3 hash check on dk               (30)
+ *   seedgen  the keygen vectors again, through pqc_kem_keygen_from_seed()
  *
  * ACVP gives d, z and m directly rather than a DRBG seed, so this feeds
  * them through the library's RNG hook (pqc_set_rng), and fails a test if
@@ -117,8 +118,11 @@ static void record(tally_t *t, int ok, const char *kind, const char *set,
 int main(int argc, char **argv)
 {
     static char line[32768];
-    const char *names[] = { "keygen", "encap", "decap", "ekcheck", "dkcheck" };
-    tally_t tally[5] = {{0, 0}};
+    /* "seedgen" is not a line type: it is the keygen vectors run again
+     * through pqc_kem_keygen_from_seed(). */
+    const char *names[] = { "keygen", "encap", "decap", "ekcheck", "dkcheck",
+                            "seedgen" };
+    tally_t tally[6] = {{0, 0}};
     FILE *f;
     int i, total_failed = 0, total_run = 0;
 
@@ -183,6 +187,34 @@ int main(int argc, char **argv)
                 else
                     record(&tally[kind], same_sha256(sk, skl, tok[6]),
                            names[kind], tok[1], tok[2], "dk differs");
+
+                /* The same vector through the seed API (d || z given
+                 * directly; nothing may be drawn from the RNG). */
+                {
+                    uint8_t seed[64];
+                    memcpy(seed, a, 32);
+                    memcpy(seed + 32, b, 32);
+                    rng_queue(seed, 0, NULL, 0);
+                    memset(pk, 0, pkl);
+                    memset(sk, 0, skl);
+                    if (pqc_kem_seed_size(kem) != 64)
+                        record(&tally[5], 0, names[5], tok[1], tok[2],
+                               "pqc_kem_seed_size() is not 64");
+                    else if (pqc_kem_keygen_from_seed(kem, pk, sk, seed, 64) != PQC_OK ||
+                             rng_pos != 0 || rng_overrun)
+                        record(&tally[5], 0, names[5], tok[1], tok[2],
+                               "keygen_from_seed failed or drew from the RNG");
+                    else if (!same_sha256(pk, pkl, tok[5]))
+                        record(&tally[5], 0, names[5], tok[1], tok[2], "ek differs");
+                    else if (!same_sha256(sk, skl, tok[6]))
+                        record(&tally[5], 0, names[5], tok[1], tok[2], "dk differs");
+                    else
+                        record(&tally[5],
+                               pqc_kem_keygen_from_seed(kem, pk, sk, seed, 63) ==
+                                   PQC_ERROR_INVALID_ARGUMENT,
+                               names[5], tok[1], tok[2],
+                               "a 63-byte seed was not rejected");
+                }
                 break;
 
             case 1: /* encap ek m H(c) K */
@@ -260,7 +292,7 @@ int main(int argc, char **argv)
     fclose(f);
     pqc_set_rng(NULL, NULL);
 
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 6; i++) {
         printf("  %s  %-8s %d/%d\n", tally[i].failed ? "FAIL" : "PASS",
                names[i], tally[i].run - tally[i].failed, tally[i].run);
         total_failed += tally[i].failed;

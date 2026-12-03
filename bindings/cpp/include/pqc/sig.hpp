@@ -123,15 +123,7 @@ public:
      * @throws pqc::Error on failure.
      */
     Bytes sign(const Bytes& message, const Bytes& sk) const {
-        Bytes sig_buf(max_signature_size());
-        std::size_t sig_len = 0;
-        Error::check(
-            pqc_sig_sign(ctx_, sig_buf.data(), &sig_len,
-                         message.data(), message.size(),
-                         sk.data()),
-            "sign");
-        sig_buf.resize(sig_len);
-        return sig_buf;
+        return sign(message.data(), message.size(), sk);
     }
 
     /**
@@ -145,11 +137,12 @@ public:
      */
     Bytes sign(const uint8_t* message, std::size_t message_len,
                const Bytes& sk) const {
+        check_size(sk, secret_key_size(), "sign: secret key size");
         Bytes sig_buf(max_signature_size());
-        std::size_t sig_len = 0;
+        std::size_t sig_len = sig_buf.size();
         Error::check(
             pqc_sig_sign(ctx_, sig_buf.data(), &sig_len,
-                         message, message_len,
+                         msg_ptr(message, message_len), message_len,
                          sk.data()),
             "sign");
         sig_buf.resize(sig_len);
@@ -166,18 +159,7 @@ public:
      */
     bool verify(const Bytes& message, const Bytes& signature,
                 const Bytes& pk) const {
-        pqc_status_t status = pqc_sig_verify(
-            ctx_,
-            message.data(), message.size(),
-            signature.data(), signature.size(),
-            pk.data());
-        if (status == PQC_OK) {
-            return true;
-        }
-        if (status == PQC_ERROR_VERIFICATION_FAILED) {
-            return false;
-        }
-        throw Error(status, "verify");
+        return verify(message.data(), message.size(), signature, pk);
     }
 
     /**
@@ -185,10 +167,11 @@ public:
      */
     bool verify(const uint8_t* message, std::size_t message_len,
                 const Bytes& signature, const Bytes& pk) const {
+        check_size(pk, public_key_size(), "verify: public key size");
         pqc_status_t status = pqc_sig_verify(
             ctx_,
-            message, message_len,
-            signature.data(), signature.size(),
+            msg_ptr(message, message_len), message_len,
+            msg_ptr(signature.data(), signature.size()), signature.size(),
             pk.data());
         if (status == PQC_OK) {
             return true;
@@ -211,11 +194,13 @@ public:
      * @throws pqc::Error on failure or if the scheme is not stateful.
      */
     Bytes sign_stateful(const Bytes& message, Bytes& sk) const {
+        check_size(sk, secret_key_size(), "sign_stateful: secret key size");
         Bytes sig_buf(max_signature_size());
-        std::size_t sig_len = 0;
+        std::size_t sig_len = sig_buf.size();
         Error::check(
             pqc_sig_sign_stateful(ctx_, sig_buf.data(), &sig_len,
-                                  message.data(), message.size(),
+                                  msg_ptr(message.data(), message.size()),
+                                  message.size(),
                                   sk.data()),
             "sign_stateful");
         sig_buf.resize(sig_len);
@@ -228,6 +213,22 @@ public:
 
 private:
     PQC_SIG* ctx_;
+
+    /* The C API reads exactly the algorithm's key size: refuse anything
+     * else rather than let it read past the end of a short buffer. */
+    static void check_size(const Bytes& b, std::size_t want,
+                           const char* what) {
+        if (b.size() != want) {
+            throw Error(PQC_ERROR_INVALID_ARGUMENT, what);
+        }
+    }
+
+    /* The C API rejects a NULL pointer even with length 0, and an empty
+     * std::vector may return one from data(). */
+    static const uint8_t* msg_ptr(const uint8_t* p, std::size_t len) {
+        static const uint8_t empty = 0;
+        return (p == nullptr && len == 0) ? &empty : p;
+    }
 };
 
 } // namespace pqc

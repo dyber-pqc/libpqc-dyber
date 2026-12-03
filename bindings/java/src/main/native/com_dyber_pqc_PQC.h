@@ -61,6 +61,7 @@ JNIEXPORT jint JNICALL Java_com_dyber_pqc_PQC_nativeSigSecurityLevel(JNIEnv *, j
 JNIEXPORT jboolean JNICALL Java_com_dyber_pqc_PQC_nativeSigIsStateful(JNIEnv *, jclass, jlong);
 JNIEXPORT jobjectArray JNICALL Java_com_dyber_pqc_PQC_nativeSigKeygen(JNIEnv *, jclass, jlong);
 JNIEXPORT jbyteArray JNICALL Java_com_dyber_pqc_PQC_nativeSigSign(JNIEnv *, jclass, jlong, jbyteArray, jbyteArray);
+JNIEXPORT jbyteArray JNICALL Java_com_dyber_pqc_PQC_nativeSigSignStateful(JNIEnv *, jclass, jlong, jbyteArray, jbyteArray);
 JNIEXPORT jint JNICALL Java_com_dyber_pqc_PQC_nativeSigVerify(JNIEnv *, jclass, jlong, jbyteArray, jbyteArray, jbyteArray);
 
 #ifdef __cplusplus

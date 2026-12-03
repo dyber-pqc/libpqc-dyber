@@ -6,7 +6,9 @@
  * builds on every architecture, BITMASK shifts a 64-bit one (1UL is
  * 32 bits on Windows, which broke HQC-5 there), and SHA-3/SHAKE and
  * the RNG come from the library (fips202.h, randombytes.h); vector.c
- * marks the key sampler's accept bit public for ctgrind.
+ * marks the key sampler's accept bit public for ctgrind, and value
+ * barriers keep clang -O2 from branching on the decapsulation mask
+ * (hqc-kem.c) or vectorising the support writer (vector.c).
  * See ../README.md.
  */
 /**

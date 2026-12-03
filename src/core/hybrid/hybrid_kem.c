@@ -9,9 +9,18 @@
  * The combined shared secret is derived from both components so that
  * security holds even if one primitive is broken.
  *
- * Supported combinations:
- *   - ML-KEM-768 + X25519
- *   - ML-KEM-1024 + ECDH-P256
+ * This file registers every hybrid KEM. The standard constructions, which
+ * interoperate with other implementations, live in their own files:
+ *   - X25519MLKEM768, SecP256r1MLKEM768 (RFC 10024)   tls_hybrid_kem.c
+ *   - X-Wing (draft-connolly-cfrg-xwing-kem-11)       xwing.c
+ *
+ * DEPRECATED: the two combiners defined below are the library's own
+ * (SHA-256 of both secrets in both orders, 64 bytes). No other
+ * implementation speaks them. They are kept so that existing keys and
+ * ciphertexts keep working, and will be removed in a future major release:
+ *   - ML-KEM-768+X25519   -> X25519MLKEM768 in TLS, X-Wing elsewhere
+ *   - ML-KEM-1024+P256    -> SecP256r1MLKEM768 in TLS
+ * See docs/algorithms/hybrids.md.
  */
 
 #include <string.h>
@@ -28,6 +37,7 @@
 
 #include "x25519.h"
 #include "ecdh_p256.h"
+#include "std_hybrid.h"
 
 /* ================================================================== */
 /*  ML-KEM-768 + X25519                                                 */
@@ -85,6 +95,7 @@ static pqc_status_t hybrid_mlkem768_x25519_encaps(uint8_t *ct, uint8_t *ss,
     int ret = x25519_keygen(eph_pk, eph_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(eph_sk, sizeof(eph_sk));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -96,6 +107,7 @@ static pqc_status_t hybrid_mlkem768_x25519_encaps(uint8_t *ct, uint8_t *ss,
     pqc_memzero(eph_sk, sizeof(eph_sk));
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(ss_x25519, sizeof(ss_x25519));
         return PQC_ERROR_INTERNAL;
     }
 
@@ -140,6 +152,7 @@ static pqc_status_t hybrid_mlkem768_x25519_decaps(uint8_t *ss, const uint8_t *ct
     int ret = x25519_shared_secret(ss_x25519, eph_pk, my_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(ss_x25519, sizeof(ss_x25519));
         return PQC_ERROR_INTERNAL;
     }
 
@@ -198,6 +211,7 @@ static pqc_status_t hybrid_mlkem1024_p256_keygen(uint8_t *pk, uint8_t *sk)
     int ret = ecdh_p256_keygen(p256_pk, p256_sk);
     if (ret != 0) {
         pqc_memzero(sk, MLKEM1024_SK_BYTES);
+        pqc_memzero(p256_sk, sizeof(p256_sk));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -228,6 +242,7 @@ static pqc_status_t hybrid_mlkem1024_p256_encaps(uint8_t *ct, uint8_t *ss,
     int ret = ecdh_p256_keygen(eph_pk, eph_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(eph_sk, sizeof(eph_sk));
         return PQC_ERROR_RNG_FAILED;
     }
 
@@ -278,6 +293,7 @@ static pqc_status_t hybrid_mlkem1024_p256_decaps(uint8_t *ss, const uint8_t *ct,
     int ret = ecdh_p256_shared_secret(ss_p256, eph_pk, my_sk);
     if (ret != 0) {
         pqc_memzero(ss_mlkem, sizeof(ss_mlkem));
+        pqc_memzero(ss_p256, sizeof(ss_p256));
         return PQC_ERROR_INTERNAL;
     }
 
@@ -351,6 +367,10 @@ static const pqc_kem_vtable_t hybrid_mlkem1024_p256_vtable = {
 int pqc_hybrid_kem_register(void)
 {
     int rc = 0;
+    rc |= pqc_kem_add_vtable(&pqc_x25519mlkem768_vtable);
+    rc |= pqc_kem_add_vtable(&pqc_secp256r1mlkem768_vtable);
+    rc |= pqc_kem_add_vtable(&pqc_xwing_vtable);
+    /* Deprecated, see the top of this file. */
     rc |= pqc_kem_add_vtable(&hybrid_mlkem768_x25519_vtable);
     rc |= pqc_kem_add_vtable(&hybrid_mlkem1024_p256_vtable);
     return rc;
@@ -366,6 +386,9 @@ int pqc_hybrid_kem_register(void)
 /* ------------------------------------------------------------------ */
 
 static const pqc_kem_vtable_t *const hybrid_kem_list[] = {
+    &pqc_x25519mlkem768_vtable,
+    &pqc_secp256r1mlkem768_vtable,
+    &pqc_xwing_vtable,
     &hybrid_mlkem768_x25519_vtable,
     &hybrid_mlkem1024_p256_vtable,
 };

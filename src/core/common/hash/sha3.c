@@ -12,6 +12,7 @@
 #include "core/common/hash/sha3.h"
 #include "core/common/hash/keccak.h"
 #include <string.h>
+#include "pqc/common.h"            /* pqc_memzero */
 
 /* Domain-separation suffix bytes (before multi-rate padding). */
 #define SHA3_DOMAIN  0x06   /* SHA-3:  M || 01 || 10*1 */
@@ -68,6 +69,20 @@ void pqc_sha3_256(uint8_t out[PQC_SHA3_256_BYTES],
     pqc_keccak_absorb(state, PQC_SHA3_256_RATE, in, inlen);
     keccak_finalize_and_squeeze(state, PQC_SHA3_256_RATE, absorbed,
                                  SHA3_DOMAIN, out, PQC_SHA3_256_BYTES);
+    /* The state absorbed the input, which may be a key or a seed. */
+    pqc_memzero(state, sizeof(state));
+}
+
+void pqc_sha3_224(uint8_t out[PQC_SHA3_224_BYTES],
+                   const uint8_t *in, size_t inlen)
+{
+    uint64_t state[25];
+    pqc_keccak_init(state);
+
+    size_t absorbed = inlen % PQC_SHA3_224_RATE;
+    pqc_keccak_absorb(state, PQC_SHA3_224_RATE, in, inlen);
+    keccak_finalize_and_squeeze(state, PQC_SHA3_224_RATE, absorbed,
+                                 SHA3_DOMAIN, out, PQC_SHA3_224_BYTES);
 }
 
 void pqc_sha3_384(uint8_t out[PQC_SHA3_384_BYTES],
@@ -80,6 +95,8 @@ void pqc_sha3_384(uint8_t out[PQC_SHA3_384_BYTES],
     pqc_keccak_absorb(state, PQC_SHA3_384_RATE, in, inlen);
     keccak_finalize_and_squeeze(state, PQC_SHA3_384_RATE, absorbed,
                                  SHA3_DOMAIN, out, PQC_SHA3_384_BYTES);
+    /* The state absorbed the input, which may be a key or a seed. */
+    pqc_memzero(state, sizeof(state));
 }
 
 void pqc_sha3_512(uint8_t out[PQC_SHA3_512_BYTES],
@@ -92,6 +109,8 @@ void pqc_sha3_512(uint8_t out[PQC_SHA3_512_BYTES],
     pqc_keccak_absorb(state, PQC_SHA3_512_RATE, in, inlen);
     keccak_finalize_and_squeeze(state, PQC_SHA3_512_RATE, absorbed,
                                  SHA3_DOMAIN, out, PQC_SHA3_512_BYTES);
+    /* The state absorbed the input, which may be a key or a seed. */
+    pqc_memzero(state, sizeof(state));
 }
 
 /* ================================================================= */
@@ -108,6 +127,8 @@ void pqc_shake128(uint8_t *out, size_t outlen,
     pqc_keccak_absorb(state, PQC_SHAKE128_RATE, in, inlen);
     keccak_finalize_and_squeeze(state, PQC_SHAKE128_RATE, absorbed,
                                  SHAKE_DOMAIN, out, outlen);
+    /* The state absorbed the input, which may be a key or a seed. */
+    pqc_memzero(state, sizeof(state));
 }
 
 void pqc_shake256(uint8_t *out, size_t outlen,
@@ -120,6 +141,8 @@ void pqc_shake256(uint8_t *out, size_t outlen,
     pqc_keccak_absorb(state, PQC_SHAKE256_RATE, in, inlen);
     keccak_finalize_and_squeeze(state, PQC_SHAKE256_RATE, absorbed,
                                  SHAKE_DOMAIN, out, outlen);
+    /* The state absorbed the input, which may be a key or a seed. */
+    pqc_memzero(state, sizeof(state));
 }
 
 /* ================================================================= */

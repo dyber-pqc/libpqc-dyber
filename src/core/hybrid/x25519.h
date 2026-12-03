@@ -33,6 +33,17 @@ int x25519_keygen(uint8_t pk[32], uint8_t sk[32]);
 int x25519_shared_secret(uint8_t ss[32], const uint8_t pk[32],
                           const uint8_t sk[32]);
 
+/**
+ * The X25519 function of RFC 7748 section 5: q = X25519(n, p), with n
+ * clamped. The result is not checked; callers that must reject an
+ * all-zero output (TLS) use x25519_shared_secret() instead.
+ */
+void x25519_scalarmult(uint8_t q[32], const uint8_t n[32],
+                       const uint8_t p[32]);
+
+/** pk = X25519(sk, 9): the public key belonging to sk. */
+void x25519_public_key(uint8_t pk[32], const uint8_t sk[32]);
+
 #ifdef __cplusplus
 }
 #endif

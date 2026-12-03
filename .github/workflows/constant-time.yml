@@ -1,0 +1,73 @@
+name: Constant time
+
+# The ctgrind gate (tests/ct, see tests/ct/README.md) under more than one
+# compiler and architecture. The "constant-time" job in ci.yml runs it with
+# gcc -O2 on x86-64; this workflow adds clang -O2 on x86-64, and gcc and
+# clang on ARM64. What is constant time in the source can stop being so in
+# the binary: clang -O2 turned masked selects into branches that gcc did
+# not, in six vendored implementations.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ctgrind:
+    name: ctgrind (${{ matrix.compiler }} -O2, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    # ARM64 is advisory until it has shown a clean run on the runner: it
+    # has not been run outside CI. Make it blocking once it has.
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86-64, runner: ubuntu-latest,   compiler: clang }
+          - { arch: arm64,  runner: ubuntu-24.04-arm, compiler: gcc }
+          - { arch: arm64,  runner: ubuntu-24.04-arm, compiler: clang }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build valgrind clang
+      - name: Build
+        # -O2, as in ci.yml: the optimised code is what ships.
+        env:
+          CC: ${{ matrix.compiler }}
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g" \
+            -DPQC_ENABLE_CT_TESTING=ON \
+            -DPQC_BUILD_SHARED=OFF \
+            -DPQC_BUILD_BENCHMARKS=OFF \
+            -DPQC_BUILD_CLI=OFF
+          cmake --build build --target test_ct
+      - name: Run ctgrind on gated algorithms
+        run: |
+          python3 tests/ct/run_ctgrind.py build/tests/test_ct \
+            --gate tests/ct/ct_gate.txt --gate-only \
+            --report ct-report.md --logs ct-logs
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f ct-report.md ]; then
+            { echo "### ctgrind, ${{ matrix.compiler }} -O2, ${{ matrix.arch }}"; echo; cat ct-report.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ctgrind-gated-${{ matrix.compiler }}-${{ matrix.arch }}
+          path: |
+            ct-report.md
+            ct-logs/

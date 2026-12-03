@@ -1,0 +1,5 @@
+module Cpqc [system] {
+    header "shim.h"
+    link "pqc"
+    export *
+}

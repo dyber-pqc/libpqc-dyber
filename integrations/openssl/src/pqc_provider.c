@@ -1,14 +1,16 @@
 /*
- * libpqc-dyber OpenSSL 3.x Provider — Main Entry Point
+ * libpqc-dyber OpenSSL 3.x Provider — Entry Point, Algorithm Tables, Keys
  * Copyright (c) 2024-2026 Dyber, Inc.
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  *
- * Registers all libpqc-dyber PQC algorithms as an OpenSSL provider:
- *   - KEM:        ML-KEM-512/768/1024, HQC, BIKE, McEliece, FrodoKEM, NTRU,
- *                 NTRUPrime, and hybrid KEMs (X25519+ML-KEM-768, P256+ML-KEM-1024)
- *   - Signature:  ML-DSA-44/65/87, SLH-DSA, FN-DSA, SPHINCS+, MAYO, UOV,
- *                 SNOVA, CROSS, LMS, XMSS, and hybrid signatures
- *   - Key Mgmt:   Corresponding keymgmt for all algorithms
+ * Exposes the libpqc-dyber KEMs and signature schemes through OpenSSL's
+ * EVP API (keymgmt, KEM and signature operations) and, for ML-KEM, ML-DSA
+ * and SLH-DSA, SubjectPublicKeyInfo / PKCS#8 encoders and decoders so the
+ * openssl command line can write and read their keys.
+ *
+ * The algorithm tables are built when the provider loads, from the
+ * algorithms this build of libpqc actually provides: an algorithm compiled
+ * out, or one the library marks experimental, is not advertised.
  */
 
 #include "pqc_provider.h"
@@ -17,216 +19,331 @@
 #include <openssl/core_dispatch.h>
 #include <openssl/core_names.h>
 #include <openssl/params.h>
-#include <openssl/provider.h>
+#include <openssl/crypto.h>
 
-#include <string.h>
+#include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 /* ========================================================================== */
-/* Algorithm info tables                                                       */
+/* Algorithm descriptors                                                       */
 /* ========================================================================== */
 
-const PQC_KEM_ALG_INFO pqc_kem_algorithms[] = {
-    /* ML-KEM (FIPS 203) */
-    { "ML-KEM-512",              PQC_KEM_ML_KEM_512,            128 },
-    { "ML-KEM-768",              PQC_KEM_ML_KEM_768,            192 },
-    { "ML-KEM-1024",             PQC_KEM_ML_KEM_1024,           256 },
-    /* HQC */
-    { "HQC-128",                 PQC_KEM_HQC_128,               128 },
-    { "HQC-192",                 PQC_KEM_HQC_192,               192 },
-    { "HQC-256",                 PQC_KEM_HQC_256,               256 },
-    /* BIKE */
-    { "BIKE-L1",                 PQC_KEM_BIKE_L1,               128 },
-    { "BIKE-L3",                 PQC_KEM_BIKE_L3,               192 },
-    { "BIKE-L5",                 PQC_KEM_BIKE_L5,               256 },
-    /* Classic McEliece */
-    { "Classic-McEliece-348864", PQC_KEM_MCELIECE_348864,       128 },
-    { "Classic-McEliece-460896", PQC_KEM_MCELIECE_460896,       192 },
-    { "Classic-McEliece-6688128",PQC_KEM_MCELIECE_6688128,      256 },
-    { "Classic-McEliece-6960119",PQC_KEM_MCELIECE_6960119,      256 },
-    { "Classic-McEliece-8192128",PQC_KEM_MCELIECE_8192128,      256 },
-    /* FrodoKEM */
-    { "FrodoKEM-640-AES",       PQC_KEM_FRODO_640_AES,          128 },
-    { "FrodoKEM-640-SHAKE",     PQC_KEM_FRODO_640_SHAKE,        128 },
-    { "FrodoKEM-976-AES",       PQC_KEM_FRODO_976_AES,          192 },
-    { "FrodoKEM-976-SHAKE",     PQC_KEM_FRODO_976_SHAKE,        192 },
-    { "FrodoKEM-1344-AES",      PQC_KEM_FRODO_1344_AES,        256 },
-    { "FrodoKEM-1344-SHAKE",    PQC_KEM_FRODO_1344_SHAKE,      256 },
-    /* NTRU */
-    { "NTRU-HPS-2048-509",      PQC_KEM_NTRU_HPS_2048_509,     128 },
-    { "NTRU-HPS-2048-677",      PQC_KEM_NTRU_HPS_2048_677,     192 },
-    { "NTRU-HPS-4096-821",      PQC_KEM_NTRU_HPS_4096_821,     256 },
-    { "NTRU-HRSS-701",          PQC_KEM_NTRU_HRSS_701,         192 },
-    /* NTRUPrime */
-    { "sntrup761",              PQC_KEM_NTRUPRIME_SNTRUP761,    128 },
-    { "sntrup857",              PQC_KEM_NTRUPRIME_SNTRUP857,    192 },
-    { "sntrup953",              PQC_KEM_NTRUPRIME_SNTRUP953,    192 },
-    { "sntrup1013",             PQC_KEM_NTRUPRIME_SNTRUP1013,   192 },
-    { "sntrup1277",             PQC_KEM_NTRUPRIME_SNTRUP1277,   256 },
-    /* Hybrid KEMs */
-    { "ML-KEM-768+X25519",      PQC_KEM_HYBRID_MLKEM768_X25519, 192 },
-    { "ML-KEM-1024+P256",       PQC_KEM_HYBRID_MLKEM1024_P256,  256 },
-    { NULL, NULL, 0 } /* sentinel */
+#define PQC_PROV_X_DESC(id, kind, name, names, codec, oid, sn) \
+    { name, names, PQC_PROV_##kind, PQC_CODEC_##codec, oid, sn,  \
+      "libpqc-dyber " name " implementation" },
+
+const PQC_PROV_ALG pqc_prov_algs[PQC_ALG_COUNT] = {
+    PQC_PROV_ALG_LIST(PQC_PROV_X_DESC)
 };
-const size_t pqc_kem_algorithm_count =
-    (sizeof(pqc_kem_algorithms) / sizeof(pqc_kem_algorithms[0])) - 1;
 
-const PQC_SIG_ALG_INFO pqc_sig_algorithms[] = {
-    /* ML-DSA (FIPS 204) */
-    { "ML-DSA-44",                 PQC_SIG_ML_DSA_44,               128, 0 },
-    { "ML-DSA-65",                 PQC_SIG_ML_DSA_65,               192, 0 },
-    { "ML-DSA-87",                 PQC_SIG_ML_DSA_87,               256, 0 },
-    /* SLH-DSA (FIPS 205) — SHA2 */
-    { "SLH-DSA-SHA2-128s",        PQC_SIG_SLH_DSA_SHA2_128S,       128, 0 },
-    { "SLH-DSA-SHA2-128f",        PQC_SIG_SLH_DSA_SHA2_128F,       128, 0 },
-    { "SLH-DSA-SHA2-192s",        PQC_SIG_SLH_DSA_SHA2_192S,       192, 0 },
-    { "SLH-DSA-SHA2-192f",        PQC_SIG_SLH_DSA_SHA2_192F,       192, 0 },
-    { "SLH-DSA-SHA2-256s",        PQC_SIG_SLH_DSA_SHA2_256S,       256, 0 },
-    { "SLH-DSA-SHA2-256f",        PQC_SIG_SLH_DSA_SHA2_256F,       256, 0 },
-    /* SLH-DSA — SHAKE */
-    { "SLH-DSA-SHAKE-128s",       PQC_SIG_SLH_DSA_SHAKE_128S,      128, 0 },
-    { "SLH-DSA-SHAKE-128f",       PQC_SIG_SLH_DSA_SHAKE_128F,      128, 0 },
-    { "SLH-DSA-SHAKE-192s",       PQC_SIG_SLH_DSA_SHAKE_192S,      192, 0 },
-    { "SLH-DSA-SHAKE-192f",       PQC_SIG_SLH_DSA_SHAKE_192F,      192, 0 },
-    { "SLH-DSA-SHAKE-256s",       PQC_SIG_SLH_DSA_SHAKE_256S,      256, 0 },
-    { "SLH-DSA-SHAKE-256f",       PQC_SIG_SLH_DSA_SHAKE_256F,      256, 0 },
-    /* FN-DSA (Falcon) */
-    { "FN-DSA-512",                PQC_SIG_FN_DSA_512,              128, 0 },
-    { "FN-DSA-1024",               PQC_SIG_FN_DSA_1024,             256, 0 },
-    /* SPHINCS+ (legacy names) — SHA2 */
-    { "SPHINCS+-SHA2-128s",        PQC_SIG_SPHINCS_SHA2_128S,       128, 0 },
-    { "SPHINCS+-SHA2-128f",        PQC_SIG_SPHINCS_SHA2_128F,       128, 0 },
-    { "SPHINCS+-SHA2-192s",        PQC_SIG_SPHINCS_SHA2_192S,       192, 0 },
-    { "SPHINCS+-SHA2-192f",        PQC_SIG_SPHINCS_SHA2_192F,       192, 0 },
-    { "SPHINCS+-SHA2-256s",        PQC_SIG_SPHINCS_SHA2_256S,       256, 0 },
-    { "SPHINCS+-SHA2-256f",        PQC_SIG_SPHINCS_SHA2_256F,       256, 0 },
-    /* SPHINCS+ — SHAKE */
-    { "SPHINCS+-SHAKE-128s",       PQC_SIG_SPHINCS_SHAKE_128S,      128, 0 },
-    { "SPHINCS+-SHAKE-128f",       PQC_SIG_SPHINCS_SHAKE_128F,      128, 0 },
-    { "SPHINCS+-SHAKE-192s",       PQC_SIG_SPHINCS_SHAKE_192S,      192, 0 },
-    { "SPHINCS+-SHAKE-192f",       PQC_SIG_SPHINCS_SHAKE_192F,      192, 0 },
-    { "SPHINCS+-SHAKE-256s",       PQC_SIG_SPHINCS_SHAKE_256S,      256, 0 },
-    { "SPHINCS+-SHAKE-256f",       PQC_SIG_SPHINCS_SHAKE_256F,      256, 0 },
-    /* MAYO */
-    { "MAYO-1",                    PQC_SIG_MAYO_1,                  128, 0 },
-    { "MAYO-2",                    PQC_SIG_MAYO_2,                  128, 0 },
-    { "MAYO-3",                    PQC_SIG_MAYO_3,                  192, 0 },
-    { "MAYO-5",                    PQC_SIG_MAYO_5,                  256, 0 },
-    /* UOV */
-    { "UOV-Is",                    PQC_SIG_UOV_I,                   128, 0 },
-    { "UOV-IIIs",                  PQC_SIG_UOV_III,                 192, 0 },
-    { "UOV-Vs",                    PQC_SIG_UOV_V,                   256, 0 },
-    /* SNOVA */
-    { "SNOVA-24-5-4",              PQC_SIG_SNOVA_24_5_4,            128, 0 },
-    { "SNOVA-25-8-3",              PQC_SIG_SNOVA_25_8_3,            128, 0 },
-    /* Not a SNOVA parameter set; its level is unassessed (see src/core/sig/snova). */
-    { "SNOVA-28-17-3",             PQC_SIG_SNOVA_28_17_3,           128, 0 },
-    /* CROSS */
-    { "CROSS-RSDP-128-fast",      PQC_SIG_CROSS_RSDP_128_FAST,     128, 0 },
-    { "CROSS-RSDP-128-small",     PQC_SIG_CROSS_RSDP_128_SMALL,    128, 0 },
-    { "CROSS-RSDP-192-fast",      PQC_SIG_CROSS_RSDP_192_FAST,     192, 0 },
-    { "CROSS-RSDP-192-small",     PQC_SIG_CROSS_RSDP_192_SMALL,    192, 0 },
-    { "CROSS-RSDP-256-fast",      PQC_SIG_CROSS_RSDP_256_FAST,     256, 0 },
-    { "CROSS-RSDP-256-small",     PQC_SIG_CROSS_RSDP_256_SMALL,    256, 0 },
-    /* Stateful hash-based signatures */
-    { "LMS-SHA256-H10",           PQC_SIG_LMS_SHA256_H10,          128, 1 },
-    { "LMS-SHA256-H15",           PQC_SIG_LMS_SHA256_H15,          128, 1 },
-    { "LMS-SHA256-H20",           PQC_SIG_LMS_SHA256_H20,          128, 1 },
-    { "LMS-SHA256-H25",           PQC_SIG_LMS_SHA256_H25,          128, 1 },
-    { "XMSS-SHA2-10-256",         PQC_SIG_XMSS_SHA2_10_256,        128, 1 },
-    { "XMSS-SHA2-16-256",         PQC_SIG_XMSS_SHA2_16_256,        128, 1 },
-    { "XMSS-SHA2-20-256",         PQC_SIG_XMSS_SHA2_20_256,        128, 1 },
-    /* Hybrid signatures */
-    { "ML-DSA-65+Ed25519",        PQC_SIG_HYBRID_MLDSA65_ED25519,  192, 0 },
-    { "ML-DSA-87+P256",           PQC_SIG_HYBRID_MLDSA87_P256,     256, 0 },
-    { NULL, NULL, 0, 0 } /* sentinel */
-};
-const size_t pqc_sig_algorithm_count =
-    (sizeof(pqc_sig_algorithms) / sizeof(pqc_sig_algorithms[0])) - 1;
+/* DER encodings of the OIDs, filled in once at load. */
+static uint8_t s_oid_der[PQC_ALG_COUNT][16];
+static size_t  s_oid_der_len[PQC_ALG_COUNT];
 
-/* ========================================================================== */
-/* Algorithm lookup helpers                                                    */
-/* ========================================================================== */
-
-const PQC_KEM_ALG_INFO *pqc_find_kem_alg(const char *name)
+static size_t oid_to_der(const char *dotted, uint8_t *out, size_t outsz)
 {
-    for (size_t i = 0; i < pqc_kem_algorithm_count; i++) {
-        if (strcmp(pqc_kem_algorithms[i].ossl_name, name) == 0)
-            return &pqc_kem_algorithms[i];
+    unsigned long arcs[16];
+    size_t n = 0, len = 0;
+    const char *p = dotted;
+
+    while (*p != '\0' && n < 16) {
+        unsigned long v = 0;
+        if (*p < '0' || *p > '9')
+            return 0;
+        while (*p >= '0' && *p <= '9')
+            v = v * 10 + (unsigned long)(*p++ - '0');
+        arcs[n++] = v;
+        if (*p == '.')
+            p++;
     }
-    return NULL;
+    if (n < 2 || *p != '\0')
+        return 0;
+
+    /* tag and length are written last; content starts at out[2]. The
+     * first content arc combines the first two OID arcs. */
+    for (size_t i = 1; i < n; i++) {
+        unsigned long v = (i == 1) ? arcs[0] * 40 + arcs[1] : arcs[i];
+        uint8_t tmp[10];
+        size_t t = 0;
+        do {
+            tmp[t++] = (uint8_t)(v & 0x7f);
+            v >>= 7;
+        } while (v != 0);
+        if (2 + len + t > outsz)
+            return 0;
+        while (t > 0) {
+            t--;
+            out[2 + len++] = (uint8_t)(tmp[t] | (t > 0 ? 0x80 : 0x00));
+        }
+    }
+    if (len > 127)
+        return 0;
+    out[0] = 0x06;
+    out[1] = (uint8_t)len;
+    return len + 2;
 }
 
-const PQC_SIG_ALG_INFO *pqc_find_sig_alg(const char *name)
+const uint8_t *pqc_prov_oid_der(const PQC_PROV_ALG *alg, size_t *len)
 {
-    for (size_t i = 0; i < pqc_sig_algorithm_count; i++) {
-        if (strcmp(pqc_sig_algorithms[i].ossl_name, name) == 0)
-            return &pqc_sig_algorithms[i];
-    }
-    return NULL;
+    size_t i = pqc_prov_alg_index(alg);
+    if (alg->oid == NULL || s_oid_der_len[i] == 0)
+        return NULL;
+    *len = s_oid_der_len[i];
+    return s_oid_der[i];
 }
 
 /* ========================================================================== */
-/* PQC_PROV_KEY allocation/refcount                                            */
+/* Errors                                                                      */
 /* ========================================================================== */
 
-PQC_PROV_KEY *pqc_prov_key_new(void)
+static const OSSL_CORE_HANDLE *s_handle;
+static OSSL_FUNC_core_new_error_fn       *c_new_error;
+static OSSL_FUNC_core_set_error_debug_fn *c_set_error_debug;
+static OSSL_FUNC_core_vset_error_fn      *c_vset_error;
+
+OSSL_FUNC_BIO_read_ex_fn  *pqc_core_bio_read_ex;
+OSSL_FUNC_BIO_write_ex_fn *pqc_core_bio_write_ex;
+
+void pqc_prov_raise(const PQC_PROV_CTX *ctx, int reason, const char *fmt, ...)
 {
-    PQC_PROV_KEY *key = OPENSSL_zalloc(sizeof(PQC_PROV_KEY));
-    if (key != NULL)
-        key->references = 1;
+    va_list ap;
+    const OSSL_CORE_HANDLE *h = (ctx != NULL) ? ctx->handle : s_handle;
+
+    if (c_new_error == NULL || c_vset_error == NULL || h == NULL)
+        return;
+    c_new_error(h);
+    if (c_set_error_debug != NULL)
+        c_set_error_debug(h, NULL, 0, "libpqc-dyber provider");
+    va_start(ap, fmt);
+    c_vset_error(h, (uint32_t)reason, fmt, ap);
+    va_end(ap);
+}
+
+static const OSSL_ITEM pqc_reason_strings[] = {
+    { PQC_R_INVALID_KEY,      "invalid key" },
+    { PQC_R_MISSING_KEY,      "key material missing" },
+    { PQC_R_BUFFER_TOO_SMALL, "output buffer too small" },
+    { PQC_R_OPERATION_FAILED, "libpqc operation failed" },
+    { PQC_R_NOT_SUPPORTED,    "not supported" },
+    { PQC_R_BAD_ENCODING,     "bad key encoding" },
+    { PQC_R_STATEFUL_KEY,     "operation refused for a stateful key" },
+    { PQC_R_INVALID_ARGUMENT, "invalid argument" },
+    { 0, NULL }
+};
+
+/* ========================================================================== */
+/* Key objects                                                                 */
+/* ========================================================================== */
+
+PQC_PROV_KEY *pqc_prov_key_new(const PQC_PROV_ALG *alg)
+{
+    PQC_PROV_KEY *key;
+
+    if (alg == NULL)
+        return NULL;
+    key = OPENSSL_zalloc(sizeof(*key));
+    if (key == NULL)
+        return NULL;
+    key->alg = alg;
+    key->refcnt = 1;
+    key->lock = CRYPTO_THREAD_lock_new();
+    if (key->lock == NULL)
+        goto err;
+
+    if (alg->kind == PQC_PROV_KEM) {
+        key->kem = pqc_kem_new(alg->name);
+        if (key->kem == NULL)
+            goto err;
+        key->pub_len  = pqc_kem_public_key_size(key->kem);
+        key->priv_len = pqc_kem_secret_key_size(key->kem);
+    } else {
+        key->sig = pqc_sig_new(alg->name);
+        if (key->sig == NULL)
+            goto err;
+        key->pub_len  = pqc_sig_public_key_size(key->sig);
+        key->priv_len = pqc_sig_secret_key_size(key->sig);
+        key->stateful = pqc_sig_is_stateful(key->sig);
+    }
     return key;
+
+err:
+    pqc_prov_key_free(key);
+    return NULL;
 }
 
 int pqc_prov_key_up_ref(PQC_PROV_KEY *key)
 {
+    int ref = 0;
     if (key == NULL)
         return 0;
-    key->references++;
-    return 1;
+    return CRYPTO_atomic_add(&key->refcnt, 1, &ref, key->lock);
 }
 
 void pqc_prov_key_free(PQC_PROV_KEY *key)
 {
+    int ref = 0;
+
     if (key == NULL)
         return;
-    if (--key->references > 0)
-        return;
-
+    if (key->lock != NULL) {
+        if (!CRYPTO_atomic_add(&key->refcnt, -1, &ref, key->lock) || ref > 0)
+            return;
+    }
     if (key->kem != NULL)
         pqc_kem_free(key->kem);
     if (key->sig != NULL)
         pqc_sig_free(key->sig);
-    if (key->public_key != NULL) {
-        OPENSSL_cleanse(key->public_key, key->public_key_len);
-        OPENSSL_free(key->public_key);
-    }
-    if (key->secret_key != NULL) {
-        OPENSSL_cleanse(key->secret_key, key->secret_key_len);
-        OPENSSL_free(key->secret_key);
-    }
+    OPENSSL_free(key->pub);
+    OPENSSL_clear_free(key->priv, key->priv_len);
+    CRYPTO_THREAD_lock_free(key->lock);
     OPENSSL_free(key);
 }
 
-/* ========================================================================== */
-/* Provider information callbacks                                              */
-/* ========================================================================== */
+int pqc_prov_security_bits(const PQC_PROV_KEY *key)
+{
+    pqc_security_level_t lvl = (key->kem != NULL)
+        ? pqc_kem_security_level(key->kem)
+        : pqc_sig_security_level(key->sig);
 
-#define PQC_PROV_NAME    "libpqc-dyber"
-#define PQC_PROV_VERSION "0.1.0"
-#define PQC_PROV_BUILDINFO "libpqc-dyber OpenSSL 3.x PQC provider"
+    switch (lvl) {
+    case PQC_SECURITY_LEVEL_1:
+    case PQC_SECURITY_LEVEL_2: return 128;
+    case PQC_SECURITY_LEVEL_3:
+    case PQC_SECURITY_LEVEL_4: return 192;
+    case PQC_SECURITY_LEVEL_5: return 256;
+    default:                   return 0;
+    }
+}
 
-static OSSL_FUNC_provider_gettable_params_fn pqc_prov_gettable_params;
-static OSSL_FUNC_provider_get_params_fn      pqc_prov_get_params;
-static OSSL_FUNC_provider_query_operation_fn pqc_prov_query_operation;
-static OSSL_FUNC_provider_get_capabilities_fn pqc_prov_get_capabilities;
-static OSSL_FUNC_provider_teardown_fn        pqc_prov_teardown;
+/* Where the public key sits inside the private key, or -1 if it doesn't. */
+static long embedded_pub_offset(const PQC_PROV_KEY *key)
+{
+    switch (key->alg->codec) {
+    case PQC_CODEC_MLKEM:
+        /* FIPS 203 dk = dk_PKE || ek || H(ek) || z */
+        return (long)(key->priv_len - key->pub_len - 64);
+    case PQC_CODEC_SLHDSA:
+        /* FIPS 205 SK = SK.seed || SK.prf || PK.seed || PK.root */
+        return (long)(key->priv_len - key->pub_len);
+    default:
+        break;
+    }
+    if (strncmp(key->alg->name, "SPHINCS+-", 9) == 0
+            && key->priv_len == 2 * key->pub_len)
+        return (long)key->pub_len;   /* same layout as SLH-DSA */
+    return -1;
+}
+
+/* Pairwise consistency test for a key whose public key is not embedded. */
+static int pairwise_check(const PQC_PROV_KEY *key,
+                          const uint8_t *pub, const uint8_t *priv)
+{
+    int ok = 0;
+
+    if (key->kem != NULL) {
+        size_t ctl = pqc_kem_ciphertext_size(key->kem);
+        size_t ssl = pqc_kem_shared_secret_size(key->kem);
+        uint8_t *ct = OPENSSL_malloc(ctl);
+        uint8_t *ss1 = OPENSSL_malloc(ssl), *ss2 = OPENSSL_malloc(ssl);
+
+        if (ct != NULL && ss1 != NULL && ss2 != NULL
+                && pqc_kem_encaps(key->kem, ct, ss1, pub) == PQC_OK
+                && pqc_kem_decaps(key->kem, ss2, ct, priv) == PQC_OK
+                && CRYPTO_memcmp(ss1, ss2, ssl) == 0)
+            ok = 1;
+        OPENSSL_free(ct);
+        OPENSSL_clear_free(ss1, ssl);
+        OPENSSL_clear_free(ss2, ssl);
+    } else {
+        static const uint8_t msg[] = "libpqc-dyber provider pairwise test";
+        size_t sigl = pqc_sig_max_signature_size(key->sig);
+        uint8_t *sig = OPENSSL_malloc(sigl);
+
+        if (sig != NULL
+                && pqc_sig_sign(key->sig, sig, &sigl, msg, sizeof(msg), priv) == PQC_OK
+                && pqc_sig_verify(key->sig, msg, sizeof(msg), sig, sigl, pub) == PQC_OK)
+            ok = 1;
+        OPENSSL_free(sig);
+    }
+    return ok;
+}
+
+int pqc_prov_key_set(PQC_PROV_KEY *key,
+                     const uint8_t *pub, size_t pub_len,
+                     const uint8_t *priv, size_t priv_len)
+{
+    long off;
+    uint8_t *newpub = NULL, *newpriv = NULL;
+
+    if (pub == NULL && priv == NULL)
+        return 0;
+    if (pub != NULL && pub_len != key->pub_len) {
+        PQC_RAISE(PQC_R_INVALID_KEY, "%s public key must be %zu bytes, got %zu",
+                  key->alg->name, key->pub_len, pub_len);
+        return 0;
+    }
+    if (priv != NULL && priv_len != key->priv_len) {
+        PQC_RAISE(PQC_R_INVALID_KEY, "%s private key must be %zu bytes, got %zu",
+                  key->alg->name, key->priv_len, priv_len);
+        return 0;
+    }
+
+    off = embedded_pub_offset(key);
+    if (priv != NULL && off >= 0) {
+        if (pub != NULL
+                && memcmp(pub, priv + off, key->pub_len) != 0) {
+            PQC_RAISE(PQC_R_INVALID_KEY,
+                      "%s public key does not match the private key",
+                      key->alg->name);
+            return 0;
+        }
+        pub = priv + off;
+    } else if (priv != NULL && pub != NULL && !key->stateful) {
+        if (!pairwise_check(key, pub, priv)) {
+            PQC_RAISE(PQC_R_INVALID_KEY,
+                      "%s public and private keys do not form a pair",
+                      key->alg->name);
+            return 0;
+        }
+    }
+
+    if (pub != NULL) {
+        newpub = OPENSSL_memdup(pub, key->pub_len);
+        if (newpub == NULL)
+            return 0;
+    }
+    if (priv != NULL) {
+        newpriv = OPENSSL_malloc(key->priv_len);
+        if (newpriv == NULL) {
+            OPENSSL_free(newpub);
+            return 0;
+        }
+        memcpy(newpriv, priv, key->priv_len);
+    }
+
+    if (newpub != NULL) {
+        OPENSSL_free(key->pub);
+        key->pub = newpub;
+        key->has_pub = 1;
+    }
+    if (newpriv != NULL) {
+        OPENSSL_clear_free(key->priv, key->priv_len);
+        key->priv = newpriv;
+        key->has_priv = 1;
+    }
+    return 1;
+}
+
+/* ========================================================================== */
+/* Provider parameters                                                         */
+/* ========================================================================== */
 
 static const OSSL_PARAM pqc_param_types[] = {
-    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_NAME,       OSSL_PARAM_UTF8_PTR, NULL, 0),
-    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_VERSION,     OSSL_PARAM_UTF8_PTR, NULL, 0),
-    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_BUILDINFO,   OSSL_PARAM_UTF8_PTR, NULL, 0),
-    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_STATUS,      OSSL_PARAM_INTEGER, NULL, 0),
+    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_NAME,      OSSL_PARAM_UTF8_PTR, NULL, 0),
+    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_VERSION,   OSSL_PARAM_UTF8_PTR, NULL, 0),
+    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_BUILDINFO, OSSL_PARAM_UTF8_PTR, NULL, 0),
+    OSSL_PARAM_DEFN(OSSL_PROV_PARAM_STATUS,    OSSL_PARAM_INTEGER,  NULL, 0),
     OSSL_PARAM_END
 };
 
@@ -238,151 +355,248 @@ static const OSSL_PARAM *pqc_prov_gettable_params(void *provctx)
 
 static int pqc_prov_get_params(void *provctx, OSSL_PARAM params[])
 {
+    PQC_PROV_CTX *ctx = (PQC_PROV_CTX *)provctx;
     OSSL_PARAM *p;
-    (void)provctx;
 
     p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_NAME);
-    if (p != NULL && !OSSL_PARAM_set_utf8_ptr(p, PQC_PROV_NAME))
+    if (p != NULL && !OSSL_PARAM_set_utf8_ptr(p, "libpqc-dyber PQC provider"))
         return 0;
-
     p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_VERSION);
-    if (p != NULL && !OSSL_PARAM_set_utf8_ptr(p, PQC_PROV_VERSION))
+    if (p != NULL && !OSSL_PARAM_set_utf8_ptr(p, pqc_version()))
         return 0;
-
     p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_BUILDINFO);
-    if (p != NULL && !OSSL_PARAM_set_utf8_ptr(p, PQC_PROV_BUILDINFO))
+    if (p != NULL && !OSSL_PARAM_set_utf8_ptr(p, ctx->buildinfo))
         return 0;
-
     p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_STATUS);
     if (p != NULL && !OSSL_PARAM_set_int(p, 1))
         return 0;
-
     return 1;
 }
-
-/* ========================================================================== */
-/* Query operations                                                            */
-/* ========================================================================== */
 
 static const OSSL_ALGORITHM *pqc_prov_query_operation(void *provctx,
                                                        int operation_id,
                                                        int *no_cache)
 {
-    (void)provctx;
-    *no_cache = 0;
+    PQC_PROV_CTX *ctx = (PQC_PROV_CTX *)provctx;
 
+    *no_cache = 0;
     switch (operation_id) {
-    case OSSL_OP_KEYMGMT:
-        return pqc_keymgmt_table;
-    case OSSL_OP_KEM:
-        return pqc_kem_table;
-    case OSSL_OP_SIGNATURE:
-        return pqc_signature_table;
-    default:
-        return NULL;
+    case OSSL_OP_KEYMGMT:   return ctx->keymgmt;
+    case OSSL_OP_KEM:       return ctx->kem;
+    case OSSL_OP_SIGNATURE: return ctx->signature;
+    case OSSL_OP_ENCODER:   return ctx->encoder;
+    case OSSL_OP_DECODER:   return ctx->decoder;
+    default:                return NULL;
     }
 }
 
-/* ========================================================================== */
-/* Capabilities (TLS group registration)                                       */
-/* ========================================================================== */
-
-static int pqc_prov_get_capabilities(void *provctx,
-                                      const char *capability,
-                                      OSSL_CALLBACK *cb,
-                                      void *arg)
+static const OSSL_ITEM *pqc_prov_get_reason_strings(void *provctx)
 {
     (void)provctx;
-
-    if (strcmp(capability, "TLS-GROUP") == 0) {
-        const OSSL_PARAM *group_params = pqc_tls_group_capability(provctx);
-        if (group_params == NULL)
-            return 1; /* no groups to report, but not an error */
-
-        /*
-         * Each group is described by a set of OSSL_PARAM, terminated by
-         * OSSL_PARAM_END.  We iterate through the flat array in chunks.
-         */
-        const OSSL_PARAM *p = group_params;
-        while (p->key != NULL) {
-            /* Find the end of this group's parameter set */
-            const OSSL_PARAM *start = p;
-            while (p->key != NULL)
-                p++;
-            if (!cb(start, arg))
-                return 0;
-            p++; /* skip the OSSL_PARAM_END */
-        }
-        return 1;
-    }
-
-    return 0;
+    return pqc_reason_strings;
 }
-
-/* ========================================================================== */
-/* Provider teardown                                                           */
-/* ========================================================================== */
 
 static void pqc_prov_teardown(void *provctx)
 {
     PQC_PROV_CTX *ctx = (PQC_PROV_CTX *)provctx;
-    pqc_cleanup();
+
+    if (ctx == NULL)
+        return;
+    /*
+     * pqc_cleanup() is deliberately not called: it resets the library's
+     * RNG hook, which an application linking the same libpqc may own.
+     */
+    OPENSSL_free(ctx->keymgmt);
+    OPENSSL_free(ctx->kem);
+    OPENSSL_free(ctx->signature);
+    OPENSSL_free(ctx->encoder);
+    OPENSSL_free(ctx->decoder);
     OPENSSL_free(ctx);
 }
 
-/* ========================================================================== */
-/* Provider dispatch table                                                     */
-/* ========================================================================== */
-
 static const OSSL_DISPATCH pqc_provider_dispatch[] = {
-    { OSSL_FUNC_PROVIDER_GETTABLE_PARAMS,  (void (*)(void))pqc_prov_gettable_params },
-    { OSSL_FUNC_PROVIDER_GET_PARAMS,       (void (*)(void))pqc_prov_get_params },
-    { OSSL_FUNC_PROVIDER_QUERY_OPERATION,  (void (*)(void))pqc_prov_query_operation },
-    { OSSL_FUNC_PROVIDER_GET_CAPABILITIES, (void (*)(void))pqc_prov_get_capabilities },
-    { OSSL_FUNC_PROVIDER_TEARDOWN,         (void (*)(void))pqc_prov_teardown },
+    { OSSL_FUNC_PROVIDER_GETTABLE_PARAMS,    (void (*)(void))pqc_prov_gettable_params },
+    { OSSL_FUNC_PROVIDER_GET_PARAMS,         (void (*)(void))pqc_prov_get_params },
+    { OSSL_FUNC_PROVIDER_QUERY_OPERATION,    (void (*)(void))pqc_prov_query_operation },
+    { OSSL_FUNC_PROVIDER_GET_REASON_STRINGS, (void (*)(void))pqc_prov_get_reason_strings },
+    { OSSL_FUNC_PROVIDER_TEARDOWN,           (void (*)(void))pqc_prov_teardown },
     { 0, NULL }
 };
 
 /* ========================================================================== */
-/* OSSL_provider_init — the single exported entry point                        */
+/* Algorithm tables                                                            */
+/* ========================================================================== */
+
+static int alg_available(const PQC_PROV_ALG *alg)
+{
+    if (alg->kind == PQC_PROV_KEM) {
+        PQC_KEM *k = pqc_kem_new(alg->name);
+        if (k == NULL)
+            return 0;
+        pqc_kem_free(k);
+    } else {
+        PQC_SIG *s = pqc_sig_new(alg->name);
+        if (s == NULL)
+            return 0;
+        pqc_sig_free(s);
+    }
+    return 1;
+}
+
+typedef struct {
+    const char *property;
+    const OSSL_DISPATCH *fns;
+} PQC_CODEC_ENTRY;
+
+static const PQC_CODEC_ENTRY pqc_encoders[] = {
+    { PQC_PROV_PROPERTY ",output=der,structure=PrivateKeyInfo",       pqc_encoder_der_pki_dispatch },
+    { PQC_PROV_PROPERTY ",output=pem,structure=PrivateKeyInfo",       pqc_encoder_pem_pki_dispatch },
+    { PQC_PROV_PROPERTY ",output=der,structure=SubjectPublicKeyInfo", pqc_encoder_der_spki_dispatch },
+    { PQC_PROV_PROPERTY ",output=pem,structure=SubjectPublicKeyInfo", pqc_encoder_pem_spki_dispatch },
+    { PQC_PROV_PROPERTY ",output=text",                               pqc_encoder_text_dispatch },
+};
+#define N_ENCODERS (sizeof(pqc_encoders) / sizeof(pqc_encoders[0]))
+
+static const char *const pqc_decoder_props[] = {
+    PQC_PROV_PROPERTY ",input=der,structure=PrivateKeyInfo",
+    PQC_PROV_PROPERTY ",input=der,structure=SubjectPublicKeyInfo",
+};
+#define N_DECODERS (sizeof(pqc_decoder_props) / sizeof(pqc_decoder_props[0]))
+
+static int build_tables(PQC_PROV_CTX *ctx)
+{
+    size_t nk = 0, nkem = 0, nsig = 0, nenc = 0, ndec = 0;
+
+    ctx->keymgmt   = OPENSSL_zalloc((PQC_ALG_COUNT + 1) * sizeof(OSSL_ALGORITHM));
+    ctx->kem       = OPENSSL_zalloc((PQC_ALG_COUNT + 1) * sizeof(OSSL_ALGORITHM));
+    ctx->signature = OPENSSL_zalloc((PQC_ALG_COUNT + 1) * sizeof(OSSL_ALGORITHM));
+    ctx->encoder   = OPENSSL_zalloc((PQC_ALG_COUNT * N_ENCODERS + 1) * sizeof(OSSL_ALGORITHM));
+    ctx->decoder   = OPENSSL_zalloc((PQC_ALG_COUNT * N_DECODERS + 1) * sizeof(OSSL_ALGORITHM));
+    if (ctx->keymgmt == NULL || ctx->kem == NULL || ctx->signature == NULL
+            || ctx->encoder == NULL || ctx->decoder == NULL)
+        return 0;
+
+    for (size_t i = 0; i < PQC_ALG_COUNT; i++) {
+        const PQC_PROV_ALG *alg = &pqc_prov_algs[i];
+        OSSL_ALGORITHM a;
+
+        if (!alg_available(alg))
+            continue;
+
+        a.algorithm_names = alg->ossl_names;
+        a.property_definition = PQC_PROV_PROPERTY;
+        a.algorithm_description = alg->description;
+
+        a.implementation = pqc_keymgmt_dispatch[i];
+        ctx->keymgmt[nk++] = a;
+
+        if (alg->kind == PQC_PROV_KEM) {
+            a.implementation = pqc_kem_dispatch;
+            ctx->kem[nkem++] = a;
+        } else {
+            a.implementation = pqc_signature_dispatch;
+            ctx->signature[nsig++] = a;
+        }
+
+        if (alg->codec == PQC_CODEC_NONE || s_oid_der_len[i] == 0)
+            continue;
+        for (size_t e = 0; e < N_ENCODERS; e++) {
+            a.property_definition = pqc_encoders[e].property;
+            a.implementation = pqc_encoders[e].fns;
+            ctx->encoder[nenc++] = a;
+        }
+        for (size_t d = 0; d < N_DECODERS; d++) {
+            a.property_definition = pqc_decoder_props[d];
+            a.implementation = pqc_decoder_dispatch[i];
+            ctx->decoder[ndec++] = a;
+        }
+    }
+    return 1;
+}
+
+/* ========================================================================== */
+/* OSSL_provider_init                                                          */
 /* ========================================================================== */
 
 #if defined(_WIN32)
 __declspec(dllexport)
-#else
+#elif defined(__GNUC__)
 __attribute__((visibility("default")))
 #endif
 int OSSL_provider_init(const OSSL_CORE_HANDLE *handle,
                        const OSSL_DISPATCH *in,
                        const OSSL_DISPATCH **out,
+                       void **provctx);
+
+int OSSL_provider_init(const OSSL_CORE_HANDLE *handle,
+                       const OSSL_DISPATCH *in,
+                       const OSSL_DISPATCH **out,
                        void **provctx)
 {
+    OSSL_FUNC_core_obj_create_fn    *c_obj_create = NULL;
+    OSSL_FUNC_core_obj_add_sigid_fn *c_obj_add_sigid = NULL;
     PQC_PROV_CTX *ctx;
 
-    /* Initialize libpqc */
-    if (pqc_init() != PQC_OK)
-        return 0;
-
-    /* Allocate provider context */
-    ctx = OPENSSL_zalloc(sizeof(PQC_PROV_CTX));
-    if (ctx == NULL) {
-        pqc_cleanup();
-        return 0;
-    }
-    ctx->handle = handle;
-
-    /* Extract core functions we might need */
     for (; in->function_id != 0; in++) {
         switch (in->function_id) {
-        case OSSL_FUNC_CORE_GET_PARAMS:
-            ctx->core_get_params = OSSL_FUNC_core_get_params(in);
+        case OSSL_FUNC_CORE_NEW_ERROR:
+            c_new_error = OSSL_FUNC_core_new_error(in);
             break;
-        case OSSL_FUNC_CORE_GET_LIBCTX:
-            ctx->core_get_libctx = OSSL_FUNC_core_get_libctx(in);
+        case OSSL_FUNC_CORE_SET_ERROR_DEBUG:
+            c_set_error_debug = OSSL_FUNC_core_set_error_debug(in);
+            break;
+        case OSSL_FUNC_CORE_VSET_ERROR:
+            c_vset_error = OSSL_FUNC_core_vset_error(in);
+            break;
+        case OSSL_FUNC_CORE_OBJ_CREATE:
+            c_obj_create = OSSL_FUNC_core_obj_create(in);
+            break;
+        case OSSL_FUNC_CORE_OBJ_ADD_SIGID:
+            c_obj_add_sigid = OSSL_FUNC_core_obj_add_sigid(in);
+            break;
+        case OSSL_FUNC_BIO_READ_EX:
+            pqc_core_bio_read_ex = OSSL_FUNC_BIO_read_ex(in);
+            break;
+        case OSSL_FUNC_BIO_WRITE_EX:
+            pqc_core_bio_write_ex = OSSL_FUNC_BIO_write_ex(in);
             break;
         default:
             break;
         }
+    }
+    s_handle = handle;
+
+    if (pqc_init() != PQC_OK)
+        return 0;
+
+    /*
+     * Register the OIDs (a no-op where OpenSSL already knows them, as 3.5+
+     * does), and for the signature OIDs the "signature algorithm = key
+     * algorithm, no digest" mapping X.509 verification looks up.
+     */
+    for (size_t i = 0; i < PQC_ALG_COUNT; i++) {
+        const PQC_PROV_ALG *alg = &pqc_prov_algs[i];
+
+        if (alg->oid == NULL)
+            continue;
+        s_oid_der_len[i] = oid_to_der(alg->oid, s_oid_der[i], sizeof(s_oid_der[i]));
+        if (c_obj_create == NULL
+                || !c_obj_create(handle, alg->oid, alg->oid_sn, alg->name)) {
+            s_oid_der_len[i] = 0;   /* no encoders/decoders without the OID */
+            continue;
+        }
+        if (alg->kind == PQC_PROV_SIG && c_obj_add_sigid != NULL)
+            (void)c_obj_add_sigid(handle, alg->oid_sn, "", alg->oid_sn);
+    }
+
+    ctx = OPENSSL_zalloc(sizeof(*ctx));
+    if (ctx == NULL)
+        return 0;
+    ctx->handle = handle;
+    snprintf(ctx->buildinfo, sizeof(ctx->buildinfo), "libpqc-dyber %s", pqc_version());
+    if (!build_tables(ctx)) {
+        pqc_prov_teardown(ctx);
+        return 0;
     }
 
     *out = pqc_provider_dispatch;

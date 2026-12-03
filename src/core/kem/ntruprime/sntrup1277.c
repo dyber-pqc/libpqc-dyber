@@ -9,4 +9,5 @@
 #define SNTRUP_P              1277
 #define SNTRUP_VTABLE_NAME    PQC_KEM_NTRUPRIME_SNTRUP1277
 #define SNTRUP_SECURITY_LEVEL PQC_SECURITY_LEVEL_5
+#define SNTRUP_STACK_KIB      99   /* measured stack use, KiB (docs/zeroization.md) */
 #include "sntrup_level.inc"

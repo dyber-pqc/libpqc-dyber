@@ -30,7 +30,9 @@ HEADER = ('/*\n'
           ' * Changes for libpqc-dyber: SHAKE and the RNG come from the library\n'
           ' * (sha3.h, randombytes.h); CROSS.c keeps the per-round arrays on the\n'
           ' * heap, reports RNG and allocation failures, and does not assert on\n'
-          ' * signature contents; fixed-size arrays replace the VLAs. The\n'
+          ' * signature contents; fixed-size arrays replace the VLAs;\n'
+          ' * PQC_CT_DECLASSIFY marks public values for ctgrind, and\n'
+          ' * RESTR_TO_VAL keeps its shift count behind a value barrier. The\n'
           ' * algorithm and its output are unchanged. See ../README.md.\n'
           ' */\n')
 
@@ -192,7 +194,101 @@ def patch_cross_c(s):
     return s
 
 
+REJECT_COMMENT = (
+    '        /* libpqc-dyber (ctgrind): this samples a secret by rejection from\n'
+    '         * a fixed-length SHAKE output, discarding candidates >= {bound}. Each\n'
+    '         * candidate is accepted independently of the values kept, so the\n'
+    '         * outcome reveals only which candidates were discarded. Mark it\n'
+    '         * public so that ctgrind checks everything else. */\n')
+
+
+def ct_annotations(name, s):
+    """PQC_CT_DECLASSIFY annotations for the constant-time check
+    (tests/ct). They compile to nothing outside a PQC_CT_TESTING build."""
+    if name == 'csprng_hash.h':
+        # ct_check.h comes before parameters.h, whose one-letter macros
+        # must not reach valgrind/memcheck.h.
+        s = replace(s, '#include "parameters.h"\n',
+                    '#include "core/common/ct_barrier.h"\n'
+                    '#include "core/common/ct_check.h"\n#include "parameters.h"\n',
+                    1, 'csprng_hash.h ct_check include')
+        # The samplers of secrets: u_prime (csprng_fp_vec), e_bar and
+        # e_bar_prime (csprng_fz_vec, and csprng_fz_inf_w for RSDP(G)).
+        # The public V and W matrices and chall_1 are expanded from public
+        # seeds (below) and need nothing.
+        for bound, count in (('P', 1), ('Z', 2)):
+            s = replace(s,
+                        '        res[placed] = sub_buffer & mask;\n'
+                        f'        if (res[placed] < {bound}) {{\n'
+                        '           placed++;\n',
+                        '        res[placed] = sub_buffer & mask;\n'
+                        + REJECT_COMMENT.format(bound=bound) +
+                        f'        int accept = res[placed] < {bound};\n'
+                        '        PQC_CT_DECLASSIFY(&accept, sizeof accept);\n'
+                        '        if (accept) {\n'
+                        '           placed++;\n',
+                        count, f'csprng_hash.h rejection < {bound}')
+    elif name == 'fp_arith.h':
+        # RESTR_TO_VAL() shifts a constant table by 8 times a secret
+        # exponent. clang -O2 vectorises loops over it, and memcheck cannot
+        # check the count of a vector shift, so ctgrind reports it (vector
+        # shifts take constant time on x86: a limit of the checker, not a
+        # leak). A barrier on the exponent keeps those loops scalar so
+        # that ctgrind can check them; the value is unchanged.
+        s = replace(s,
+                    '#define RESTR_TO_VAL(x) ( (FP_ELEM) (RESTR_G_TABLE >> (8*(uint64_t)(x))) )\n',
+                    '/* libpqc-dyber: the barrier keeps loops over this scalar, see\n'
+                    ' * core/common/ct_barrier.h and ../README.md. */\n'
+                    '#define RESTR_TO_VAL(x) ( (FP_ELEM) (RESTR_G_TABLE >> (8*(uint64_t)pqc_ct_barrier_u32(x))) )\n',
+                    1, 'fp_arith.h RESTR_TO_VAL')
+    elif name == 'CROSS.c':
+        # seed_pk is half of the public key; the matrices V (and W) are
+        # expanded from it, by the verifier too.
+        s = replace(s,
+                    '  csprng_randombytes((uint8_t *)seed_e_seed_pk,\n'
+                    '                     2*KEYPAIR_SEED_LENGTH_BYTES,\n'
+                    '                     &csprng_state);\n',
+                    '  csprng_randombytes((uint8_t *)seed_e_seed_pk,\n'
+                    '                     2*KEYPAIR_SEED_LENGTH_BYTES,\n'
+                    '                     &csprng_state);\n'
+                    '  /* libpqc-dyber (ctgrind): seed_pk is part of the public key. */\n'
+                    '  PQC_CT_DECLASSIFY(seed_e_seed_pk[1], KEYPAIR_SEED_LENGTH_BYTES);\n',
+                    3, 'CROSS.c seed_pk')
+        # The salt, digest_cmt and digest_chall_2 are fields of the
+        # signature. chall_1 is expanded from H(H(m) || digest_cmt || salt),
+        # and chall_2 (which rounds are opened) from digest_chall_2; the
+        # verifier recomputes both from the signature.
+        s = replace(s,
+                    '        pqc_free(ws, sizeof *ws);\n'
+                    '        return -2;\n'
+                    '    }\n',
+                    '        pqc_free(ws, sizeof *ws);\n'
+                    '        return -2;\n'
+                    '    }\n'
+                    '    /* libpqc-dyber (ctgrind): the salt is part of the signature. */\n'
+                    '    PQC_CT_DECLASSIFY(sig->salt, SALT_LENGTH_BYTES);\n',
+                    1, 'CROSS.c salt')
+        s = replace(s,
+                    '    hash(sig->digest_cmt, digest_cmt0_cmt1, sizeof(digest_cmt0_cmt1), HASH_DOMAIN_SEP_CONST);\n',
+                    '    hash(sig->digest_cmt, digest_cmt0_cmt1, sizeof(digest_cmt0_cmt1), HASH_DOMAIN_SEP_CONST);\n'
+                    '    /* libpqc-dyber (ctgrind): digest_cmt is part of the signature. */\n'
+                    '    PQC_CT_DECLASSIFY(sig->digest_cmt, HASH_DIGEST_LENGTH);\n',
+                    1, 'CROSS.c digest_cmt')
+        s = replace(s,
+                    '    hash(sig->digest_chall_2, y_digest_chall_1, sizeof(ws->y_digest_chall_1), HASH_DOMAIN_SEP_CONST);\n',
+                    '    hash(sig->digest_chall_2, y_digest_chall_1, sizeof(ws->y_digest_chall_1), HASH_DOMAIN_SEP_CONST);\n'
+                    '    /* libpqc-dyber (ctgrind): digest_chall_2 is part of the signature. */\n'
+                    '    PQC_CT_DECLASSIFY(sig->digest_chall_2, HASH_DIGEST_LENGTH);\n',
+                    1, 'CROSS.c digest_chall_2')
+    return s
+
+
 def patch(name, s):
+    s = ct_annotations(name, patch_inner(name, s))
+    return s
+
+
+def patch_inner(name, s):
     if name == 'CROSS.c':
         s = patch_cross_c(s)
     elif name == 'CROSS.h':

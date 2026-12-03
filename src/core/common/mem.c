@@ -85,6 +85,52 @@ pqc_memzero(void *ptr, size_t size)
 }
 
 /* -------------------------------------------------------------------------- */
+/* pqc_stack_wipe - zero the stack below the caller                           */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Each call zeroes one chunk-sized local array and, if more is needed,
+ * calls itself, so the arrays of successive calls tile the stack downwards
+ * from the caller's stack pointer. Called right after an algorithm returns,
+ * this overwrites the frames that algorithm used (its secret temporaries)
+ * down to the requested depth.
+ *
+ * The wipe after the recursive call keeps `buf` live across it, so the
+ * compiler can neither turn the recursion into a loop that reuses one frame
+ * nor drop the array. Recursion depth is bytes / 4 KiB: at most a few
+ * dozen.
+ */
+#if defined(_MSC_VER)
+#   define PQC_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#   define PQC_NOINLINE __attribute__((noinline))
+#else
+#   define PQC_NOINLINE
+#endif
+
+#define PQC_STACK_WIPE_CHUNK 4096u
+
+static PQC_NOINLINE void
+stack_wipe_chunk(size_t remaining)
+{
+    uint8_t buf[PQC_STACK_WIPE_CHUNK];
+
+    pqc_memzero(buf, sizeof(buf));
+    if (remaining > sizeof(buf)) {
+        stack_wipe_chunk(remaining - sizeof(buf));
+    }
+    pqc_memzero(buf, 1);
+}
+
+void
+pqc_stack_wipe(size_t bytes)
+{
+    if (bytes > 0) {
+        stack_wipe_chunk(bytes);
+    }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Allocation helpers with size prefix                                        */
 /* -------------------------------------------------------------------------- */
 

@@ -91,4 +91,5 @@ const pqc_sig_vtable_t CROSS_NS(vtable) = {
     .sign               = cross_level_sign,
     .verify             = cross_level_verify,
     .sign_stateful      = NULL,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(CROSS_STACK_KIB),
 };

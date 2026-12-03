@@ -42,6 +42,7 @@
 #include "pqc/common.h"
 #include "bike.h"
 #include "bike_params.h"
+#include "core/common/ct_barrier.h"
 
 #define BGF_NB_ITER   5
 #define BGF_TAU       3
@@ -133,14 +134,21 @@ static void rotr_ct(uint64_t *out, uint64_t *buf, const uint64_t *t,
 {
     uint32_t q = k >> 6, b = k & 63, s, j;
 
+    /*
+     * The barriers keep the compiler from seeing that m is 0 or all-ones
+     * (clang -O2 otherwise selects the source address by m) and from
+     * vectorising the shift by the secret b (see core/common/ct_barrier.h).
+     */
     memcpy(buf, t, tw * sizeof(uint64_t));
     for (s = 1; s <= r_words; s <<= 1) {
-        uint64_t m = 0 - (uint64_t)((q & s) != 0);
+        uint64_t m = pqc_ct_barrier_u64(0 - (uint64_t)((q & s) != 0));
         for (j = 0; j + s < tw; j++)
             buf[j] = (buf[j] & ~m) | (buf[j + s] & m);
     }
-    for (j = 0; j < r_words; j++)
-        out[j] = (buf[j] >> b) | ((buf[j + 1] << (63 - b)) << 1);
+    for (j = 0; j < r_words; j++) {
+        uint64_t lo = pqc_ct_barrier_u64(buf[j]);
+        out[j] = (lo >> b) | ((buf[j + 1] << (63 - b)) << 1);
+    }
     mask_tail(out, r);
 }
 
@@ -168,7 +176,9 @@ static void ge_threshold(uint64_t *out, uint64_t (*ctr)[BIKE_MAX_R_WORDS],
     for (i = 0; i < r_words; i++) {
         uint64_t gt = 0, eq = ~(uint64_t)0;
         for (b = UPC_SLICES - 1; b >= 0; b--) {
-            uint64_t tb = 0 - (uint64_t)((T >> b) & 1);
+            /* T depends on the syndrome weight; the barrier keeps clang
+             * from branching on its bits (core/common/ct_barrier.h). */
+            uint64_t tb = pqc_ct_barrier_u64(0 - (uint64_t)((T >> b) & 1));
             uint64_t u = ctr[b][i];
             gt |= eq & u & ~tb;
             eq &= ~(u ^ tb);
@@ -288,13 +298,14 @@ static void bf_masked_iter(bgf_t *st, uint64_t (*mask)[BIKE_MAX_R_WORDS],
     for (b = 0; b < 2; b++)
         for (i = 0; i < st->r_words; i++)
             st->e[b][i] ^= f[b][i] & mask[b][i];
+    pqc_memzero(f, sizeof f);         /* flip candidates: error bits */
 }
 
 /* ------------------------------------------------------------------ */
 /* Public entry point                                                   */
 /* ------------------------------------------------------------------ */
 
-int bike_decode_ct(uint64_t *e0, uint64_t *e1,
+int bike_decode_ct(uint64_t *e0, uint64_t *e1, uint64_t *ok_mask,
                    const uint64_t *c0,
                    const uint64_t *h0, const uint64_t *h1,
                    const bike_params_t *params)
@@ -302,7 +313,6 @@ int bike_decode_ct(uint64_t *e0, uint64_t *e1,
     bgf_t *st = (bgf_t *)calloc(1, sizeof(bgf_t));
     uint32_t it, i, T, tmask;
     uint64_t nz = 0;
-    int ok;
 
     if (!st)
         return -1;
@@ -335,11 +345,12 @@ int bike_decode_ct(uint64_t *e0, uint64_t *e1,
     residual(st);
     for (i = 0; i < st->r_words; i++)
         nz |= st->res[i];
-    ok = (int)(((nz | (0 - nz)) >> 63) ^ 1);     /* 1 if nz == 0 */
+    /* All ones if nz == 0. */
+    *ok_mask = pqc_ct_barrier_u64(((nz | (0 - nz)) >> 63) ^ 1) * ~(uint64_t)0;
 
     memcpy(e0, st->e[0], st->r_words * sizeof(uint64_t));
     memcpy(e1, st->e[1], st->r_words * sizeof(uint64_t));
     pqc_memzero(st, sizeof(bgf_t));
     free(st);
-    return ok;
+    return 0;
 }

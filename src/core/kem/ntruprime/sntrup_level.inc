@@ -95,4 +95,5 @@ const pqc_kem_vtable_t CRYPTO_NAMESPACE(vtable) = {
     .keygen             = sntrup_level_keygen,
     .encaps             = sntrup_level_encaps,
     .decaps             = sntrup_level_decaps,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(SNTRUP_STACK_KIB),
 };

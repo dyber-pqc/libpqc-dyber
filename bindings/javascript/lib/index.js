@@ -8,39 +8,48 @@
 
 'use strict';
 
+const { call } = require('./native');
 const { KEM } = require('./kem');
 const { Signature } = require('./sig');
+const { PQCError, Status } = require('./errors');
+const { KEM_ALGORITHMS, SIG_ALGORITHMS } = require('./algorithms');
 
-const addon = require('../build/Release/pqc_addon.node');
+/** Initialise libpqc. Loading the module already does this; calling it again is harmless. */
+function init() {
+    call('init');
+}
 
-/**
- * Get the library version string.
- * @returns {string}
- */
+/** Kept for symmetry with the C API; the addon holds nothing to release. */
+function cleanup() {}
+
+/** @returns {string} The libpqc version, e.g. "0.3.2". */
 function version() {
-    return addon.version();
+    return call('version');
 }
 
-/**
- * List all available KEM algorithm names.
- * @returns {string[]}
- */
+/** @returns {string[]} Names of the enabled KEM algorithms. */
 function kemAlgorithms() {
-    return addon.kemAlgorithms();
+    return call('kemAlgorithms');
 }
 
-/**
- * List all available signature algorithm names.
- * @returns {string[]}
- */
+/** @returns {string[]} Names of the enabled signature algorithms. */
 function sigAlgorithms() {
-    return addon.sigAlgorithms();
+    return call('sigAlgorithms');
 }
 
 module.exports = {
+    init,
+    cleanup,
     version,
     kemAlgorithms,
     sigAlgorithms,
+    kemAlgorithmNames: kemAlgorithms,
+    sigAlgorithmNames: sigAlgorithms,
     KEM,
+    Kem: KEM,
     Signature,
+    PQCError,
+    Status,
+    KEM_ALGORITHMS,
+    SIG_ALGORITHMS,
 };

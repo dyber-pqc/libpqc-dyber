@@ -67,16 +67,22 @@ so the first version is published by hand:
 
 ### npm
 
-The Node addon (`bindings/javascript`) links a prebuilt `libpqc` from the
-repository's `build/` directory, so it can't be installed from npm as it
-stands. Publishing it needs one of two things:
+The Node addon (`bindings/javascript`, `@dyber/pqc`) builds libpqc from
+bundled sources with cmake-js when it is installed, so installing needs
+CMake and a C compiler but no system libpqc. `npm pack` (and therefore
+`npm publish`) first runs `scripts/vendor-libpqc.js`, which copies the C
+library into the package and fails unless `package.json`'s `version`
+equals `VERSION`. The *Bindings* workflow packs the addon and installs the
+tarball on Linux, macOS and Windows.
 
-- the addon builds the library from bundled sources (for example with
-  cmake-js);
-- or it ships prebuilt binaries per platform (prebuildify).
+The TypeScript declarations (`bindings/typescript`, `@dyber/pqc-types`)
+are a separate package with the same version and a `~X.Y.Z` peer
+dependency on `@dyber/pqc`.
 
-Until then it isn't published. The `@dyber` npm scope would also need
-creating.
+Neither is published yet: the `@dyber` npm scope would need creating, and
+no workflow publishes to npm. To publish by hand, set both `package.json`
+versions to `VERSION`, then run `npm publish --access public` in
+`bindings/javascript` and then in `bindings/typescript`.
 
 ## Cutting a release
 

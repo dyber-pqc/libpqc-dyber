@@ -1,0 +1,3 @@
+# debian/rules, the autopkgtests and the .install files are read by Unix
+# tools; keep them LF in Windows checkouts too.
+debian/** text eol=lf

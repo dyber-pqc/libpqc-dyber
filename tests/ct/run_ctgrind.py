@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 KINDS = {
     "Conditional jump or move depends on uninitialised value(s)": "branch",
@@ -88,15 +89,29 @@ def run_one(valgrind, tool, kind, name, timeout):
     cmd = [valgrind, "--tool=memcheck", "--error-exitcode=99",
            "--track-origins=yes", "--num-callers=30", "--error-limit=no",
            "--leak-check=no", tool, kind, name]
+    start = time.monotonic()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True,
                            timeout=timeout, errors="replace")
     except subprocess.TimeoutExpired:
-        return name, kind, None, ["timed out"], None
+        return name, kind, None, ["timed out"], None, time.monotonic() - start
     findings, functional = parse(p.stderr)
     if p.returncode not in (0, 99) and not functional:
         functional.append(f"exit status {p.returncode}")
-    return name, kind, findings, functional, p.stderr
+    return name, kind, findings, functional, p.stderr, time.monotonic() - start
+
+
+def slow_first(alg):
+    """Sort key: start the algorithms that take longest under Valgrind
+    first, so that they do not start last and set the run's length."""
+    name = alg[1]
+    if "McEliece" in name:
+        return 0
+    if name.startswith(("SLH-DSA", "SPHINCS+")) and name.endswith("s"):
+        return 1
+    if name.startswith(("LMS", "XMSS", "UOV")):
+        return 2
+    return 3
 
 
 def main():
@@ -144,9 +159,9 @@ def main():
     results = {}
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as ex:
         futs = [ex.submit(run_one, a.valgrind, tool, k, n, a.timeout)
-                for k, n in algs]
+                for k, n in sorted(algs, key=slow_first)]
         for fut in concurrent.futures.as_completed(futs):
-            name, kind, findings, functional, log = fut.result()
+            name, kind, findings, functional, log, secs = fut.result()
             results[name] = (kind, findings, functional)
             if a.logs and log is not None:
                 safe = re.sub(r"[^A-Za-z0-9_.+-]", "_", name)
@@ -156,7 +171,7 @@ def main():
             sites = len({(x["func"], x["loc"]) for x in findings or []})
             state = ("ERROR" if functional else
                      "clean" if not findings else f"{sites} site(s)")
-            print(f"  {name:32s} {state}", flush=True)
+            print(f"  {name:32s} {state:12s} {secs:7.1f} s", flush=True)
 
     rep = ["| Algorithm | Gated | Result | Findings (op: function @ location) |",
            "|---|---|---|---|"]

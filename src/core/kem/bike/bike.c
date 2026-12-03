@@ -212,7 +212,7 @@ int bike_decaps_internal(uint8_t *ss, const uint8_t *ct,
     const uint8_t *sigma = sk + 2 * params->r_bytes;
     uint64_t diff = 0, okmask;
     uint32_t valid;
-    int ok, rc = -1;
+    int rc = -1;
     uint64_t *h0 = (uint64_t *)calloc(r_words, sizeof(uint64_t));
     uint64_t *h1 = (uint64_t *)calloc(r_words, sizeof(uint64_t));
     uint64_t *c0 = (uint64_t *)calloc(r_words, sizeof(uint64_t));
@@ -228,11 +228,10 @@ int bike_decaps_internal(uint8_t *ss, const uint8_t *ct,
     bytes_to_poly(h1, sk + params->r_bytes, r);
     bytes_to_poly(c0, ct, r);
 
-    /* 1: e' = decoder(c0 h0, h0, h1); a failure (ok = 0) is e' = (0, 0). */
-    ok = bike_decode_ct(e0, e1, c0, h0, h1, params);
-    if (ok < 0)                       /* allocation failure only */
+    /* 1: e' = decoder(c0 h0, h0, h1); a failure (okmask = 0) is
+     * e' = (0, 0). The return value reports allocation failure only. */
+    if (bike_decode_ct(e0, e1, &okmask, c0, h0, h1, params) != 0)
         goto out;
-    okmask = 0 - (uint64_t)ok;
     for (i = 0; i < r_words; i++) {
         e0[i] &= okmask;
         e1[i] &= okmask;

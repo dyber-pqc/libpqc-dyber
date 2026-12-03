@@ -5,7 +5,7 @@
 # R binding benchmarks for all PQC algorithms.
 # Uses system.time and proc.time for timing.
 
-library(pqcdyber)
+library(pqcDyber)
 
 DEFAULT_ITERATIONS <- 100L
 SLOW_ITERATIONS <- 5L
@@ -51,78 +51,86 @@ args <- commandArgs(trailingOnly = TRUE)
 base_iters <- if (length(args) > 0) as.integer(args[1]) else DEFAULT_ITERATIONS
 if (is.na(base_iters) || base_iters <= 0) base_iters <- DEFAULT_ITERATIONS
 
-pqc_init()
+invisible(pqc_init())
 
 cat("language,algorithm,operation,iterations,",
     "min_ms,max_ms,mean_ms,median_ms,stddev_ms,ops_per_sec,",
     "pk_bytes,sk_bytes\n", sep = "")
 
 # KEM benchmarks
-kem_names <- pqc_kem_algorithm_names()
+kem_names <- pqc_kem_algorithms()
 for (name in kem_names) {
   iters <- adjusted_iters(name, base_iters)
-  kem <- pqc_kem_new(name)
-  pk_size <- pqc_kem_public_key_size(kem)
-  sk_size <- pqc_kem_secret_key_size(kem)
+  kem <- kem_new(name)
+  info <- kem_info(kem)
+  pk_size <- info$public_key_size
+  sk_size <- info$secret_key_size
 
   # Warmup
-  for (w in seq_len(WARMUP_ITERATIONS)) pqc_kem_keygen(kem)
+  for (w in seq_len(WARMUP_ITERATIONS)) kem_keygen(kem)
 
   # Keygen
   samples <- vapply(seq_len(iters), function(i) {
-    timer_ms(pqc_kem_keygen(kem))
+    timer_ms(kem_keygen(kem))
   }, numeric(1))
   csv_row(name, "keygen", iters, compute_stats(samples), pk_size, sk_size)
 
   # Encaps
-  kp <- pqc_kem_keygen(kem)
+  kp <- kem_keygen(kem)
   samples <- vapply(seq_len(iters), function(i) {
-    timer_ms(pqc_kem_encaps(kem, kp$public_key))
+    timer_ms(kem_encaps(kem, kp$public_key))
   }, numeric(1))
   csv_row(name, "encaps", iters, compute_stats(samples), pk_size, sk_size)
 
   # Decaps
-  er <- pqc_kem_encaps(kem, kp$public_key)
+  er <- kem_encaps(kem, kp$public_key)
   samples <- vapply(seq_len(iters), function(i) {
-    timer_ms(pqc_kem_decaps(kem, er$ciphertext, kp$secret_key))
+    timer_ms(kem_decaps(kem, er$ciphertext, kp$secret_key))
   }, numeric(1))
   csv_row(name, "decaps", iters, compute_stats(samples), pk_size, sk_size)
 
-  pqc_kem_free(kem)
 }
 
 # Signature benchmarks
 msg <- as.raw((0:1023 * 137L + 42L) %% 256L)
 
-sig_names <- pqc_sig_algorithm_names()
+sig_names <- pqc_sig_algorithms()
 for (name in sig_names) {
   iters <- adjusted_iters(name, base_iters)
-  sig <- pqc_sig_new(name)
-  pk_size <- pqc_sig_public_key_size(sig)
-  sk_size <- pqc_sig_secret_key_size(sig)
-  if (pqc_sig_is_stateful(sig)) iters <- min(iters, SLOW_ITERATIONS)
+  sig <- sig_new(name)
+  info <- sig_info(sig)
+  pk_size <- info$public_key_size
+  sk_size <- info$secret_key_size
+  if (info$stateful) iters <- min(iters, SLOW_ITERATIONS)
 
   # Keygen
   samples <- vapply(seq_len(iters), function(i) {
-    timer_ms(pqc_sig_keygen(sig))
+    timer_ms(sig_keygen(sig))
   }, numeric(1))
   csv_row(name, "keygen", iters, compute_stats(samples), pk_size, sk_size)
 
-  # Sign
-  kp <- pqc_sig_keygen(sig)
+  # Sign (stateful schemes return the advanced key with each signature)
+  kp <- sig_keygen(sig)
+  sk <- kp$secret_key
+  sign_once <- if (info$stateful) {
+    function() {
+      r <- sig_sign_stateful(sig, msg, sk)
+      sk <<- r$secret_key
+      r$signature
+    }
+  } else {
+    function() sig_sign(sig, msg, sk)
+  }
   samples <- vapply(seq_len(iters), function(i) {
-    timer_ms(pqc_sig_sign(sig, msg, kp$secret_key))
+    timer_ms(sign_once())
   }, numeric(1))
   csv_row(name, "sign(1KB)", iters, compute_stats(samples), pk_size, sk_size)
 
   # Verify
-  signature <- pqc_sig_sign(sig, msg, kp$secret_key)
+  signature <- sign_once()
   samples <- vapply(seq_len(iters), function(i) {
-    timer_ms(pqc_sig_verify(sig, msg, signature, kp$public_key))
+    timer_ms(sig_verify(sig, msg, signature, kp$public_key))
   }, numeric(1))
   csv_row(name, "verify(1KB)", iters, compute_stats(samples), pk_size, sk_size)
 
-  pqc_sig_free(sig)
 }
-
-pqc_cleanup()

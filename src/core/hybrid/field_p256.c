@@ -178,7 +178,9 @@ static uint64_t sub256(p256_fe r, const p256_fe a, const p256_fe b)
 static void mul64x64(uint64_t *hi, uint64_t *lo, uint64_t a, uint64_t b)
 {
 #ifdef __SIZEOF_INT128__
-    unsigned __int128 p = (unsigned __int128)a * b;
+    /* __extension__: __int128 is a GNU extension, which -Wpedantic reports. */
+    __extension__ typedef unsigned __int128 u128;
+    u128 p = (u128)a * b;
     *lo = (uint64_t)p;
     *hi = (uint64_t)(p >> 64);
 #else

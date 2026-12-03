@@ -4,8 +4,13 @@
  * Reference_Implementation/falcon512/falcon512int, which is
  * identical to falcon1024int), MIT licence (below). Changes for
  * libpqc-dyber: global symbols are prefixed pqc_fndsa_ (FALCON_PREFIX)
- * SHAKE256 is the library's (inner.h), and fpr_floor() keeps its
- * select branch-free under optimisation (fpr.h). See ../README.md.
+ * SHAKE256 is the library's (inner.h), fpr_floor() keeps its
+ * select branch-free under optimisation (fpr.h), and for the
+ * constant-time check rejection-sampling outcomes are marked public
+ * (fndsa_ct_public), the secret-key checks in codec.c and vrfy.c
+ * no longer branch per coefficient, and value barriers keep clang
+ * from branching in zint_norm_zero() and from vectorising
+ * fpr_rint(). See ../README.md.
  */
 /*
  * Falcon signature verification.
@@ -714,7 +719,12 @@ Zf(compute_public)(uint16_t *h,
 	mq_NTT(h, logn);
 	mq_NTT(tt, logn);
 	for (u = 0; u < n; u ++) {
-		if (tt[u] == 0) {
+		/*
+		 * libpqc-dyber (ctgrind): f is not invertible mod q. Key
+		 * generation (the only caller) then discards (f, g) and
+		 * starts again, so the outcome is marked public.
+		 */
+		if (fndsa_ct_public(tt[u] == 0)) {
 			return 0;
 		}
 		h[u] = (uint16_t)mq_div_12289(h[u], tt[u]);
@@ -731,6 +741,7 @@ Zf(complete_private)(int8_t *G,
 {
 	size_t u, n;
 	uint16_t *t1, *t2;
+	unsigned bad; /* libpqc-dyber: see below */
 
 	n = (size_t)1 << logn;
 	t1 = (uint16_t *)tmp;
@@ -747,10 +758,15 @@ Zf(complete_private)(int8_t *G,
 		t2[u] = (uint16_t)mq_conv_small(f[u]);
 	}
 	mq_NTT(t2, logn);
+	/*
+	 * libpqc-dyber (ctgrind): the checks below no longer return
+	 * at the first bad coefficient of the secret key; they
+	 * collect the result in bad, and only that is marked public.
+	 * Every valid key passes them.
+	 */
+	bad = 0;
 	for (u = 0; u < n; u ++) {
-		if (t2[u] == 0) {
-			return 0;
-		}
+		bad |= (unsigned)(t2[u] == 0);
 		t1[u] = (uint16_t)mq_div_12289(t1[u], t2[u]);
 	}
 	mq_iNTT(t1, logn);
@@ -761,10 +777,11 @@ Zf(complete_private)(int8_t *G,
 		w = t1[u];
 		w -= (Q & ~-((w - (Q >> 1)) >> 31));
 		gi = *(int32_t *)&w;
-		if (gi < -127 || gi > +127) {
-			return 0;
-		}
+		bad |= (unsigned)((gi < -127) | (gi > +127));
 		G[u] = (int8_t)gi;
+	}
+	if (fndsa_ct_public(bad != 0)) {
+		return 0;
 	}
 	return 1;
 }

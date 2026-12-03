@@ -66,6 +66,28 @@ void pqc_sha512(uint8_t out[PQC_SHA512_BYTES],
                  const uint8_t *in, size_t inlen);
 
 /* ================================================================= */
+/*  Truncated SHA-2 variants (FIPS 180-4 sections 5.3.2, 5.3.4, 5.3.6) */
+/*                                                                     */
+/*  SHA-224 is SHA-256 and SHA-384, SHA-512/224 and SHA-512/256 are    */
+/*  SHA-512 with their own initial hash values, truncated. One-shot    */
+/*  only; used as HashML-DSA / HashSLH-DSA pre-hash functions.         */
+/* ================================================================= */
+
+#define PQC_SHA224_BYTES      28
+#define PQC_SHA384_BYTES      48
+#define PQC_SHA512_224_BYTES  28
+#define PQC_SHA512_256_BYTES  32
+
+void pqc_sha224(uint8_t out[PQC_SHA224_BYTES],
+                const uint8_t *in, size_t inlen);
+void pqc_sha384(uint8_t out[PQC_SHA384_BYTES],
+                const uint8_t *in, size_t inlen);
+void pqc_sha512_224(uint8_t out[PQC_SHA512_224_BYTES],
+                    const uint8_t *in, size_t inlen);
+void pqc_sha512_256(uint8_t out[PQC_SHA512_256_BYTES],
+                    const uint8_t *in, size_t inlen);
+
+/* ================================================================= */
 /*  HMAC                                                               */
 /* ================================================================= */
 

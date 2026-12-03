@@ -5,30 +5,30 @@
  *
  * ML-KEM (FIPS 203) - Module-Lattice-Based Key-Encapsulation Mechanism.
  *
- * Implements the full IND-CCA2-secure KEM via the Fujisaki-Okamoto
- * transform over the IND-CPA-secure K-PKE scheme:
+ * The arithmetic, K-PKE and the Fujisaki-Okamoto transform are
+ * mlkem-native v2.1.0 (mlkem-native/, unmodified; see README.md), whose
+ * C code is proved memory- and type-safe with CBMC. This file maps the
+ * library's interface onto it:
  *
- *   ML-KEM.KeyGen_internal  (Algorithm 16)
- *   ML-KEM.Encaps_internal  (Algorithm 17)
- *   ML-KEM.Decaps_internal  (Algorithm 18)
+ *   pqc_mlkem_keygen         ML-KEM.KeyGen (Algorithm 19)
+ *   pqc_mlkem_keygen_derand  ML-KEM.KeyGen_internal(d, z) (Algorithm 16)
+ *   pqc_mlkem_encaps         ML-KEM.Encaps (Algorithm 20), with the
+ *                            section 7.2 modulus check on ek
+ *   pqc_mlkem_encaps_derand  ML-KEM.Encaps_internal(ek, m) (Algorithm 17),
+ *                            with the same check
+ *   pqc_mlkem_decaps         ML-KEM.Decaps (Algorithm 21), with the
+ *                            section 7.3 hash check on dk
  *
- * Hash functions used (FIPS 203 notation):
- *   H  = SHA3-256
- *   G  = SHA3-512
- *   J  = SHAKE-256
- *
- * Based on the reference implementation from pq-crystals/kyber (kem.c).
+ * Until 0.4.0 this was an adaptation of the pq-crystals Kyber reference
+ * code. The outputs are the same: both reproduce the NIST ACVP vectors.
  */
 
 #include <string.h>
 
 #include "core/kem/mlkem/mlkem.h"
-#include "core/kem/mlkem/indcpa.h"
-#include "core/kem/mlkem/verify.h"
-#include "core/common/hash/sha3.h"
-#include "core/common/ct_check.h"
+#include "core/kem/mlkem/mlkem_native_api.h"
+#include "core/common/mem_internal.h"
 #include "pqc/common.h"
-#include "pqc/rand.h"
 
 /* ================================================================= */
 /*  Pre-initialised parameter sets                                     */
@@ -94,216 +94,271 @@ const pqc_mlkem_params_t PQC_MLKEM_1024 = {
     .ss_bytes           = PQC_MLKEM_SSBYTES,
 };
 
+/* The sizes the library advertises must be the ones mlkem-native uses. */
+#if PQC_MLKEM512_PUBLICKEYBYTES != MLKEM512_PUBLICKEYBYTES ||     \
+    PQC_MLKEM512_SECRETKEYBYTES != MLKEM512_SECRETKEYBYTES ||     \
+    PQC_MLKEM512_CIPHERTEXTBYTES != MLKEM512_CIPHERTEXTBYTES ||   \
+    PQC_MLKEM768_PUBLICKEYBYTES != MLKEM768_PUBLICKEYBYTES ||     \
+    PQC_MLKEM768_SECRETKEYBYTES != MLKEM768_SECRETKEYBYTES ||     \
+    PQC_MLKEM768_CIPHERTEXTBYTES != MLKEM768_CIPHERTEXTBYTES ||   \
+    PQC_MLKEM1024_PUBLICKEYBYTES != MLKEM1024_PUBLICKEYBYTES ||   \
+    PQC_MLKEM1024_SECRETKEYBYTES != MLKEM1024_SECRETKEYBYTES ||   \
+    PQC_MLKEM1024_CIPHERTEXTBYTES != MLKEM1024_CIPHERTEXTBYTES || \
+    PQC_MLKEM_SSBYTES != MLKEM_BYTES || PQC_MLKEM_SYMBYTES != MLKEM_SYMBYTES
+#error "ML-KEM sizes differ between mlkem_params.h and mlkem-native"
+#endif
+
 /* ================================================================= */
-/*  ML-KEM.KeyGen_internal (Algorithm 16)                              */
+/*  Dispatch to the mlkem-native build for the parameter set           */
+/* ================================================================= */
+
+/* The parameter set is identified by its module rank k, so a copy of
+ * one of the PQC_MLKEM_* structures selects the same code. */
+static int mlkem_level(const pqc_mlkem_params_t *params)
+{
+    switch (params->k) {
+    case PQC_MLKEM512_K:  return 512;
+    case PQC_MLKEM768_K:  return 768;
+    case PQC_MLKEM1024_K: return 1024;
+    default:              return 0;
+    }
+}
+
+static pqc_status_t mlkem_status(int rc)
+{
+    switch (rc) {
+    case 0:                     return PQC_OK;
+    case MLK_ERR_RNG_FAIL:      return PQC_ERROR_RNG_FAILED;
+    case MLK_ERR_INVALID_PK:    return PQC_ERROR_INVALID_KEY;
+    case MLK_ERR_INVALID_SK:    return PQC_ERROR_INVALID_KEY;
+    case MLK_ERR_OUT_OF_MEMORY: return PQC_ERROR_ALLOC;
+    default:                    return PQC_ERROR_INTERNAL;
+    }
+}
+
+/* ================================================================= */
+/*  Key generation                                                     */
 /* ================================================================= */
 
 /*
- * Following the reference kem.c crypto_kem_keypair logic:
- *   1. Generate 2*SYMBYTES random coins
- *   2. indcpa_keypair_derand(pk, sk, coins)
- *   3. sk = sk_pke || pk || H(pk) || z
+ * ML-KEM.KeyGen: mlkem-native draws d || z (64 bytes) from the library
+ * RNG in one call and runs KeyGen_internal(d, z). The secret key is
+ * dk = dk_PKE || ek || H(ek) || z.
  */
 pqc_status_t pqc_mlkem_keygen(const pqc_mlkem_params_t *params,
                                uint8_t *pk,
                                uint8_t *sk)
 {
-    uint8_t coins[2 * PQC_MLKEM_SYMBYTES];
+    int rc;
+
+    if (!params || !pk || !sk)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_keypair(pk, sk);  break;
+    case 768:  rc = pqc_mlkem_native768_keypair(pk, sk);  break;
+    case 1024: rc = pqc_mlkem_native1024_keypair(pk, sk); break;
+    default:   return PQC_ERROR_INVALID_ARGUMENT;
+    }
+    return mlkem_status(rc);
+}
+
+pqc_status_t pqc_mlkem_keygen_derand(const pqc_mlkem_params_t *params,
+                                      uint8_t *pk,
+                                      uint8_t *sk,
+                                      const uint8_t coins[2 * PQC_MLKEM_SYMBYTES])
+{
+    int rc;
+
+    if (!params || !pk || !sk || !coins)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_keypair_derand(pk, sk, coins);  break;
+    case 768:  rc = pqc_mlkem_native768_keypair_derand(pk, sk, coins);  break;
+    case 1024: rc = pqc_mlkem_native1024_keypair_derand(pk, sk, coins); break;
+    default:   return PQC_ERROR_INVALID_ARGUMENT;
+    }
+    return mlkem_status(rc);
+}
+
+/*
+ * pqc_kem_keygen_from_seed() for ML-KEM (FIPS 203 section 7.1; RFC 9935
+ * "seed" private keys): KeyGen_internal(d, z), with the seed copied first
+ * so that it may overlap pk or sk.
+ */
+pqc_status_t pqc_mlkem_keygen_internal(const pqc_mlkem_params_t *params,
+                                        uint8_t *pk,
+                                        uint8_t *sk,
+                                        const uint8_t *seed)
+{
+    uint8_t dz[PQC_MLKEM_SEEDBYTES];
     pqc_status_t rc;
 
-    if (!params || !pk || !sk) {
+    if (!params || !pk || !sk || !seed)
         return PQC_ERROR_INVALID_ARGUMENT;
-    }
 
-    /* Generate random coins: first SYMBYTES = d, second SYMBYTES = z */
-    rc = pqc_randombytes(coins, 2 * PQC_MLKEM_SYMBYTES);
-    if (rc != PQC_OK) {
-        return PQC_ERROR_RNG_FAILED;
-    }
-
-    /* IND-CPA key generation from first 32 bytes of coins */
-    pqc_mlkem_indcpa_keypair_derand(pk, sk, coins, params);
-
-    /* Assemble full secret key: sk = sk_pke || pk || H(pk) || z */
-    memcpy(sk + params->indcpa_sk_bytes, pk, params->pk_bytes);
-
-    /* H(pk) */
-    pqc_sha3_256(sk + params->sk_bytes - 2 * PQC_MLKEM_SYMBYTES,
-                  pk, params->pk_bytes);
-
-    /* z (value for pseudo-random output on reject) */
-    memcpy(sk + params->sk_bytes - PQC_MLKEM_SYMBYTES,
-           coins + PQC_MLKEM_SYMBYTES, PQC_MLKEM_SYMBYTES);
-
-    return PQC_OK;
+    memcpy(dz, seed, sizeof dz);
+    rc = pqc_mlkem_keygen_derand(params, pk, sk, dz);
+    pqc_memzero(dz, sizeof dz);
+    return rc;
 }
 
 /* ================================================================= */
-/*  Input checks (FIPS 203, sections 7.2 and 7.3)                      */
+/*  Key checks, for keys read from outside (the PKCS#8 decoder)        */
 /* ================================================================= */
 
-/*
- * Modulus check (7.2): ek must equal ByteEncode12(ByteDecode12(ek)), i.e.
- * every 12-bit coefficient of t-hat is below q. The encoding packs two
- * coefficients into three bytes. ek is public, so this may branch.
- * Returns 1 if ek passes.
- */
-static int mlkem_ek_modulus_ok(const uint8_t *pk,
-                               const pqc_mlkem_params_t *params)
+/* FIPS 203 section 7.2 modulus check on an encapsulation key: 1 if it
+ * passes, 0 if not. */
+int pqc_mlkem_check_ek(const pqc_mlkem_params_t *params, const uint8_t *pk)
 {
-    size_t i;
-    for (i = 0; i + 3 <= params->polyvec_bytes; i += 3) {
-        uint16_t a = (uint16_t)(pk[i] | ((uint16_t)(pk[i + 1] & 0x0F) << 8));
-        uint16_t b = (uint16_t)((pk[i + 1] >> 4) | ((uint16_t)pk[i + 2] << 4));
-        if (a >= PQC_MLKEM_Q || b >= PQC_MLKEM_Q)
-            return 0;
+    int rc;
+
+    if (!params || !pk)
+        return 0;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_check_pk(pk);  break;
+    case 768:  rc = pqc_mlkem_native768_check_pk(pk);  break;
+    case 1024: rc = pqc_mlkem_native1024_check_pk(pk); break;
+    default:   return 0;
     }
-    return 1;
+    return rc == 0;
+}
+
+/* FIPS 203 section 7.3 hash check on a decapsulation key, plus the
+ * modulus check on the ek embedded in it: 1 if both pass, 0 if not. */
+int pqc_mlkem_check_dk(const pqc_mlkem_params_t *params, const uint8_t *sk)
+{
+    int rc;
+
+    if (!params || !sk)
+        return 0;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_check_sk(sk);  break;
+    case 768:  rc = pqc_mlkem_native768_check_sk(sk);  break;
+    case 1024: rc = pqc_mlkem_native1024_check_sk(sk); break;
+    default:   return 0;
+    }
+    if (rc != 0)
+        return 0;
+    return pqc_mlkem_check_ek(params, sk + params->indcpa_sk_bytes);
 }
 
 /*
- * Hash check (7.3): the H(ek) stored in dk must be the hash of the ek
- * stored in dk. Compared in constant time; only the outcome is
- * declassified, for the constant-time check -- it is a property of the
- * key alone, independent of any ciphertext, and a key from our own key
- * generation always passes. Returns 1 if dk passes.
+ * Pairwise consistency test on a decapsulation key: encapsulate to the ek
+ * embedded in it and decapsulate. A dk_PKE that does not belong to that ek
+ * fails to decrypt, and implicit rejection then returns a different secret.
+ * Returns 1 if the secrets agree. (RFC 9935 needs this to reject keys
+ * whose parts pass the hash check but do not belong together.)
  */
-static int mlkem_dk_hash_ok(const uint8_t *sk,
-                            const pqc_mlkem_params_t *params)
+int pqc_mlkem_pct(const pqc_mlkem_params_t *params, const uint8_t *sk)
 {
-    uint8_t h[PQC_MLKEM_SYMBYTES];
-    int ok;
-    pqc_sha3_256(h, sk + params->indcpa_sk_bytes, params->pk_bytes);
-    ok = pqc_memcmp_ct(h, sk + params->sk_bytes - 2 * PQC_MLKEM_SYMBYTES,
-                       PQC_MLKEM_SYMBYTES) == 0;
-    PQC_CT_DECLASSIFY(&ok, sizeof ok);
+    static const uint8_t m[PQC_MLKEM_SYMBYTES] = {
+        0x50, 0x51, 0x43, 0x2d, 0x44, 0x59, 0x42, 0x45,  /* "PQC-DYBER PCT" */
+        0x52, 0x20, 0x50, 0x43, 0x54, 0x00, 0x00, 0x00,
+    };
+    uint8_t ct[PQC_MLKEM1024_CIPHERTEXTBYTES];
+    uint8_t ss1[PQC_MLKEM_SSBYTES], ss2[PQC_MLKEM_SSBYTES];
+    int ok = 0;
+
+    if (!params || !sk || mlkem_level(params) == 0)
+        return 0;
+
+    if (pqc_mlkem_encaps_derand(params, ct, ss1, sk + params->indcpa_sk_bytes,
+                                m) == PQC_OK &&
+        pqc_mlkem_decaps(params, ss2, ct, sk) == PQC_OK)
+        ok = memcmp(ss1, ss2, sizeof ss1) == 0;  /* the outcome is public */
+
+    pqc_memzero(ss1, sizeof ss1);
+    pqc_memzero(ss2, sizeof ss2);
     return ok;
 }
 
 /* ================================================================= */
-/*  ML-KEM.Encaps_internal (Algorithm 17)                              */
+/*  Encapsulation                                                      */
 /* ================================================================= */
 
 /*
- * Following the reference kem.c crypto_kem_enc logic:
- *   1. Generate random m
- *   2. H(pk) -> buf+SYMBYTES (multitarget countermeasure)
- *   3. G(m || H(pk)) -> (K, r)
- *   4. indcpa_enc(ct, m, pk, r)
- *   5. return K
+ * ML-KEM.Encaps: mlkem-native draws m (32 bytes) from the library RNG and
+ * runs Encaps_internal(ek, m). That begins with the FIPS 203 section 7.2
+ * modulus check -- ek must equal ByteEncode12(ByteDecode12(ek)) -- and
+ * returns PQC_ERROR_INVALID_KEY if it fails. (Until 0.3.0 this library
+ * did not check, so an ek with a coefficient >= q was used as if
+ * reduced.)
  */
 pqc_status_t pqc_mlkem_encaps(const pqc_mlkem_params_t *params,
                                uint8_t *ct,
                                uint8_t *ss,
                                const uint8_t *pk)
 {
-    uint8_t coins[PQC_MLKEM_SYMBYTES];
-    uint8_t buf[2 * PQC_MLKEM_SYMBYTES];
-    uint8_t kr[2 * PQC_MLKEM_SYMBYTES]; /* will contain key, coins */
-    pqc_status_t rc;
+    int rc;
 
-    if (!params || !ct || !ss || !pk) {
+    if (!params || !ct || !ss || !pk)
         return PQC_ERROR_INVALID_ARGUMENT;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_enc(ct, ss, pk);  break;
+    case 768:  rc = pqc_mlkem_native768_enc(ct, ss, pk);  break;
+    case 1024: rc = pqc_mlkem_native1024_enc(ct, ss, pk); break;
+    default:   return PQC_ERROR_INVALID_ARGUMENT;
     }
+    return mlkem_status(rc);
+}
 
-    /* FIPS 203 7.2: until 0.3.0 this was not checked, so an ek with a
-     * coefficient >= q was used as if reduced. */
-    if (!mlkem_ek_modulus_ok(pk, params)) {
-        return PQC_ERROR_INVALID_KEY;
+pqc_status_t pqc_mlkem_encaps_derand(const pqc_mlkem_params_t *params,
+                                      uint8_t *ct,
+                                      uint8_t *ss,
+                                      const uint8_t *pk,
+                                      const uint8_t coins[PQC_MLKEM_SYMBYTES])
+{
+    int rc;
+
+    if (!params || !ct || !ss || !pk || !coins)
+        return PQC_ERROR_INVALID_ARGUMENT;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_enc_derand(ct, ss, pk, coins);  break;
+    case 768:  rc = pqc_mlkem_native768_enc_derand(ct, ss, pk, coins);  break;
+    case 1024: rc = pqc_mlkem_native1024_enc_derand(ct, ss, pk, coins); break;
+    default:   return PQC_ERROR_INVALID_ARGUMENT;
     }
-
-    /* Generate random m */
-    rc = pqc_randombytes(coins, PQC_MLKEM_SYMBYTES);
-    if (rc != PQC_OK) {
-        return PQC_ERROR_RNG_FAILED;
-    }
-
-    memcpy(buf, coins, PQC_MLKEM_SYMBYTES);
-
-    /* Multitarget countermeasure for coins + contributory KEM */
-    pqc_sha3_256(buf + PQC_MLKEM_SYMBYTES, pk, params->pk_bytes);
-
-    /* (K, r) = G(m || H(pk)) */
-    pqc_sha3_512(kr, buf, 2 * PQC_MLKEM_SYMBYTES);
-
-    /* coins are in kr+SYMBYTES */
-    pqc_mlkem_indcpa_enc(ct, buf, pk, kr + PQC_MLKEM_SYMBYTES, params);
-
-    memcpy(ss, kr, PQC_MLKEM_SYMBYTES);
-
-    return PQC_OK;
+    return mlkem_status(rc);
 }
 
 /* ================================================================= */
-/*  ML-KEM.Decaps_internal (Algorithm 18)                              */
+/*  Decapsulation                                                      */
 /* ================================================================= */
 
 /*
- * Following the reference kem.c crypto_kem_dec logic:
- *   1. indcpa_dec(buf, ct, sk)
- *   2. buf+SYMBYTES = H(pk) from sk
- *   3. G(buf) -> (K', r')
- *   4. indcpa_enc(cmp, buf, pk, r')
- *   5. fail = verify(ct, cmp)
- *   6. rkprf: ss = J(z || ct)
- *   7. cmov(ss, kr, !fail)
+ * ML-KEM.Decaps. mlkem-native begins with the FIPS 203 section 7.3 hash
+ * check -- the H(ek) stored in dk must be the hash of the ek stored in
+ * dk -- and returns PQC_ERROR_INVALID_KEY if it fails. That is a property
+ * of the key alone, independent of any ciphertext, and a key from this
+ * library's key generation always passes. (Until 0.3.0 it was not
+ * checked.) Otherwise the result is always PQC_OK: a ciphertext that
+ * does not re-encrypt to itself yields the implicit-rejection key
+ * J(z || c), selected in constant time, so that the caller cannot tell
+ * rejection from success.
  */
 pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
                                uint8_t *ss,
                                const uint8_t *ct,
                                const uint8_t *sk)
 {
-    int fail;
-    uint8_t buf[2 * PQC_MLKEM_SYMBYTES];
-    uint8_t kr[2 * PQC_MLKEM_SYMBYTES]; /* will contain key, coins */
-    uint8_t cmp[1568]; /* max ciphertext size (ML-KEM-1024) */
-    const uint8_t *pk;
+    int rc;
 
-    if (!params || !ss || !ct || !sk) {
+    if (!params || !ss || !ct || !sk)
         return PQC_ERROR_INVALID_ARGUMENT;
+
+    switch (mlkem_level(params)) {
+    case 512:  rc = pqc_mlkem_native512_dec(ss, ct, sk);  break;
+    case 768:  rc = pqc_mlkem_native768_dec(ss, ct, sk);  break;
+    case 1024: rc = pqc_mlkem_native1024_dec(ss, ct, sk); break;
+    default:   return PQC_ERROR_INVALID_ARGUMENT;
     }
-
-    /* FIPS 203 7.3: until 0.3.0 this was not checked, so a dk whose ek
-     * and stored H(ek) disagreed was used anyway. */
-    if (!mlkem_dk_hash_ok(sk, params)) {
-        return PQC_ERROR_INVALID_KEY;
-    }
-
-    pk = sk + params->indcpa_sk_bytes;
-
-    /* Step 1: m' = indcpa_dec(ct, sk) */
-    pqc_mlkem_indcpa_dec(buf, ct, sk, params);
-
-    /* Step 2: Multitarget countermeasure for coins + contributory KEM
-     * Copy H(pk) from the secret key into buf */
-    memcpy(buf + PQC_MLKEM_SYMBYTES,
-           sk + params->sk_bytes - 2 * PQC_MLKEM_SYMBYTES,
-           PQC_MLKEM_SYMBYTES);
-
-    /* Step 3: (K', r') = G(m' || H(pk)) */
-    pqc_sha3_512(kr, buf, 2 * PQC_MLKEM_SYMBYTES);
-
-    /* Step 4: c' = indcpa_enc(pk, m', r') */
-    pqc_mlkem_indcpa_enc(cmp, buf, pk, kr + PQC_MLKEM_SYMBYTES, params);
-
-    /* Step 5: Compare c and c' in constant time */
-    fail = pqc_mlkem_verify(ct, cmp, params->ct_bytes);
-
-    /* Step 6: Compute rejection key ss = J(z || ct)  (rkprf) */
-    {
-        pqc_shake256_ctx jctx;
-        pqc_shake256_init(&jctx);
-        pqc_shake256_absorb(&jctx, sk + params->sk_bytes - PQC_MLKEM_SYMBYTES,
-                             PQC_MLKEM_SYMBYTES);
-        pqc_shake256_absorb(&jctx, ct, params->ct_bytes);
-        pqc_shake256_finalize(&jctx);
-        pqc_shake256_squeeze(&jctx, ss, PQC_MLKEM_SSBYTES);
-    }
-
-    /* Step 7: Copy true key to return buffer if fail is false */
-    pqc_mlkem_cmov(ss, kr, PQC_MLKEM_SYMBYTES, !fail);
-
-    return PQC_OK;
+    return mlkem_status(rc);
 }
 
 /* ================================================================= */
@@ -326,6 +381,10 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
                                                  const uint8_t *sk) {          \
         return pqc_mlkem_decaps(&PARAMS, ss, ct, sk);                          \
     }                                                                          \
+    static pqc_status_t mlkem_##SUFFIX##_keygen_seed(uint8_t *pk, uint8_t *sk, \
+                                                     const uint8_t *seed) {    \
+        return pqc_mlkem_keygen_internal(&PARAMS, pk, sk, seed);               \
+    }                                                                          \
     static const pqc_kem_vtable_t mlkem_##SUFFIX##_vtable = {                  \
         .algorithm_name    = PQC_KEM_ML_KEM_##SUFFIX,                          \
         .security_level    = PQC_SECURITY_LEVEL_##LEVEL,                       \
@@ -337,6 +396,8 @@ pqc_status_t pqc_mlkem_decaps(const pqc_mlkem_params_t *params,
         .keygen = mlkem_##SUFFIX##_keygen,                                     \
         .encaps = mlkem_##SUFFIX##_encaps,                                     \
         .decaps = mlkem_##SUFFIX##_decaps,                                     \
+        .seed_size = PQC_MLKEM_SEEDBYTES,                                      \
+        .keygen_from_seed = mlkem_##SUFFIX##_keygen_seed,                      \
     };
 
 DEFINE_MLKEM_OPS(512,  PQC_MLKEM_512,  1)

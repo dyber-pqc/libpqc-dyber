@@ -138,16 +138,26 @@ static void split_digest(const uint8_t *digest,
 int pqc_slhdsa_keygen(uint8_t *pk, uint8_t *sk,
                        const slhdsa_params_t *p)
 {
+    /* Generate random seeds */
+    if (pqc_randombytes(sk, 3 * p->n) != PQC_OK)
+        return (int)PQC_ERROR_RNG_FAILED;
+
+    return pqc_slhdsa_keygen_internal(pk, sk, sk, p);
+}
+
+int pqc_slhdsa_keygen_internal(uint8_t *pk, uint8_t *sk,
+                                const uint8_t *seed,
+                                const slhdsa_params_t *p)
+{
     uint32_t n = p->n;
     uint8_t *sk_seed  = sk;
-    /* sk_prf at sk+n is set by randombytes but not used directly here */
+    /* sk_prf at sk+n is copied from the seed but not used directly here */
     uint8_t *pk_seed  = sk + 2 * n;
     uint8_t *pk_root  = sk + 3 * n;
     uint8_t addr[32];
 
-    /* Generate random seeds */
-    if (pqc_randombytes(sk, 3 * n) != PQC_OK)
-        return (int)PQC_ERROR_RNG_FAILED;
+    /* SK.seed || SK.prf || PK.seed; seed may be sk itself */
+    memmove(sk, seed, 3 * n);
 
     /* Compute PK.root: root of the top-level XMSS tree at layer d-1 */
     memset(addr, 0, 32);
@@ -203,11 +213,14 @@ int pqc_slhdsa_sign(uint8_t *sig, size_t *siglen,
     PQC_CT_DECLASSIFY(pk, 2 * n);
 
     /* Generate randomizer.  Use random opt_rand for hedged signing. */
-    if (pqc_randombytes(opt_rand, n) != PQC_OK)
+    if (pqc_randombytes(opt_rand, n) != PQC_OK) {
+        pqc_memzero(opt_rand, sizeof opt_rand);
         return (int)PQC_ERROR_RNG_FAILED;
+    }
 
     /* R = PRF_msg(SK.prf, opt_rand, M) */
     slhdsa_prf_msg(sig_ptr, sk_prf, opt_rand, pfx, pfxlen, msg, msglen, p);
+    pqc_memzero(opt_rand, sizeof opt_rand);
     /* sig_ptr[0..n-1] is now R, the first component of the signature.
      * With R public, the digest -- and the FORS indices, tree index and
      * leaf index taken from it -- are a function of public values only,
@@ -362,6 +375,50 @@ int pqc_slhdsa_verify_ctx(const uint8_t *msg, size_t msglen,
 }
 
 /* ------------------------------------------------------------------ */
+/* HashSLH-DSA (FIPS 205 Algorithms 23 and 25)                          */
+/*                                                                      */
+/* M' = toByte(1, 1) || toByte(|ctx|, 1) || ctx || OID || PH(M); the    */
+/* caller passes oid_ph = OID || PH(M).                                 */
+/* ------------------------------------------------------------------ */
+
+int pqc_slhdsa_sign_prehash(uint8_t *sig, size_t *siglen,
+                             const uint8_t *oid_ph, size_t oid_ph_len,
+                             const uint8_t *ctx, size_t ctxlen,
+                             const uint8_t *sk,
+                             const slhdsa_params_t *p)
+{
+    uint8_t pfx[2 + SLHDSA_MAX_CTX_BYTES];
+
+    if (ctxlen > SLHDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return (int)PQC_ERROR_INVALID_ARGUMENT;
+    pfx[0] = 0x01;
+    pfx[1] = (uint8_t)ctxlen;
+    if (ctxlen)
+        memcpy(pfx + 2, ctx, ctxlen);
+    return pqc_slhdsa_sign(sig, siglen, pfx, 2 + ctxlen, oid_ph, oid_ph_len,
+                           sk, p);
+}
+
+int pqc_slhdsa_verify_prehash(const uint8_t *oid_ph, size_t oid_ph_len,
+                               const uint8_t *ctx, size_t ctxlen,
+                               const uint8_t *sig, size_t siglen,
+                               const uint8_t *pk,
+                               const slhdsa_params_t *p)
+{
+    uint8_t pfx[2 + SLHDSA_MAX_CTX_BYTES];
+
+    /* Algorithm 25 step 1: |ctx| > 255 is "return false". */
+    if (ctxlen > SLHDSA_MAX_CTX_BYTES || (ctxlen && !ctx))
+        return (int)PQC_ERROR_VERIFICATION_FAILED;
+    pfx[0] = 0x01;
+    pfx[1] = (uint8_t)ctxlen;
+    if (ctxlen)
+        memcpy(pfx + 2, ctx, ctxlen);
+    return pqc_slhdsa_verify(pfx, 2 + ctxlen, oid_ph, oid_ph_len,
+                             sig, siglen, pk, p);
+}
+
+/* ------------------------------------------------------------------ */
 /* Vtable wrapper functions                                             */
 /*                                                                      */
 /* Each parameter set gets keygen/sign/verify wrappers that call the    */
@@ -373,6 +430,14 @@ int pqc_slhdsa_verify_ctx(const uint8_t *msg, size_t msglen,
 static pqc_status_t slhdsa_##suffix##_keygen(uint8_t *pk, uint8_t *sk)   \
 {                                                                        \
     return (pqc_status_t)pqc_slhdsa_keygen(pk, sk, params_ptr);          \
+}                                                                        \
+                                                                         \
+static pqc_status_t slhdsa_##suffix##_keygen_seed(uint8_t *pk,           \
+                                                   uint8_t *sk,          \
+                                                   const uint8_t *seed)  \
+{                                                                        \
+    return (pqc_status_t)pqc_slhdsa_keygen_internal(pk, sk, seed,        \
+                                                     params_ptr);        \
 }                                                                        \
                                                                          \
 static pqc_status_t slhdsa_##suffix##_sign(                              \
@@ -414,6 +479,30 @@ static pqc_status_t slhdsa_##suffix##_verify_ctx(                        \
     return (pqc_status_t)pqc_slhdsa_verify_ctx(msg, msglen, ctx, ctxlen, \
                                                 sig, siglen, pk,         \
                                                 params_ptr);             \
+}                                                                        \
+                                                                         \
+static pqc_status_t slhdsa_##suffix##_sign_prehash(                      \
+        uint8_t *sig, size_t *siglen,                                    \
+        const uint8_t *oid_ph, size_t oid_ph_len,                        \
+        const uint8_t *ctx, size_t ctxlen,                               \
+        const uint8_t *sk)                                               \
+{                                                                        \
+    return (pqc_status_t)pqc_slhdsa_sign_prehash(sig, siglen, oid_ph,    \
+                                                  oid_ph_len, ctx,       \
+                                                  ctxlen, sk,            \
+                                                  params_ptr);           \
+}                                                                        \
+                                                                         \
+static pqc_status_t slhdsa_##suffix##_verify_prehash(                    \
+        const uint8_t *oid_ph, size_t oid_ph_len,                        \
+        const uint8_t *ctx, size_t ctxlen,                               \
+        const uint8_t *sig, size_t siglen,                               \
+        const uint8_t *pk)                                               \
+{                                                                        \
+    return (pqc_status_t)pqc_slhdsa_verify_prehash(oid_ph, oid_ph_len,   \
+                                                    ctx, ctxlen, sig,    \
+                                                    siglen, pk,          \
+                                                    params_ptr);         \
 }
 
 DEFINE_SLHDSA_VTABLE_OPS(sha2_128s,  &SLHDSA_SHA2_128S)
@@ -448,6 +537,10 @@ static const pqc_sig_vtable_t slhdsa_##suffix##_vtable = {           \
     .sign_stateful = NULL,                                           \
     .sign_ctx      = slhdsa_##suffix##_sign_ctx,                     \
     .verify_ctx    = slhdsa_##suffix##_verify_ctx,                   \
+    .seed_size     = (sk_sz) / 4 * 3,                                \
+    .keygen_from_seed = slhdsa_##suffix##_keygen_seed,               \
+    .sign_prehash   = slhdsa_##suffix##_sign_prehash,                \
+    .verify_prehash = slhdsa_##suffix##_verify_prehash,              \
 }
 
 /* SHA2 variants */

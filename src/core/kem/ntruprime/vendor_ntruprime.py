@@ -33,7 +33,9 @@ HEADER = ('/*\n'
           ' * Chitchanok Chuengsatiansup, Tanja Lange and Christine van Vredendaal;\n'
           ' * public domain. Changes for libpqc-dyber: the variable-length arrays\n'
           ' * in Encode(), Decode() and Hash_prefix() have fixed sizes (MSVC has\n'
-          ' * no VLAs), HashConfirm() marks its unused pk parameter, and SHA-512\n'
+          ' * no VLAs), HashConfirm() marks its unused pk parameter, KeyGen()\n'
+          ' * marks whether g was invertible public for ctgrind, Decrypt() and\n'
+          ' * Decap() pass their masks through a value barrier, and SHA-512\n'
           ' * and the RNG come from the library (crypto_hash_sha512.h,\n'
           ' * randombytes.h). See ../README.md.\n'
           ' */\n')
@@ -73,6 +75,48 @@ def fix(name, s):
                   '  Hash_prefix(x,3,r,Inputs_bytes);\n'
                   '  for (i = 0;i < Hash_bytes;++i) x[Hash_bytes+i] = cache[i];\n',
                   'kem.c: HashConfirm anchor')
+        # Constant-time check (tests/ct): key generation retries until g
+        # is invertible mod 3, as the specification's KeyGen does. Mark
+        # each attempt's outcome public. ct_check.h goes before params.h,
+        # whose one-letter macros (p, q, w) must not reach memcheck.h.
+        s = patch(s,
+                  '#include "params.h"\n',
+                  '#include "core/common/ct_barrier.h" /* libpqc-dyber */\n'
+                  '#include "core/common/ct_check.h" /* libpqc-dyber */\n'
+                  '#include "params.h"\n',
+                  'kem.c: params.h include')
+        # clang -O2 turns the 0/-1 masks of Decrypt() and Decap() into a
+        # branch (Decrypt) and a load from an address chosen by the mask
+        # (Decap): found by ctgrind. A value barrier hides that they are
+        # masks; the arithmetic is unchanged.
+        s = patch(s,
+                  '  mask = Weightw_mask(ev); /* 0 if weight w, else -1 */\n',
+                  '  mask = Weightw_mask(ev); /* 0 if weight w, else -1 */\n'
+                  '  mask = (int)pqc_ct_barrier_u32((uint32_t)mask); /* libpqc-dyber: ct_barrier.h */\n',
+                  'kem.c: Decrypt mask')
+        s = patch(s,
+                  '  mask = Ciphertexts_diff_mask(c,cnew);\n',
+                  '  mask = Ciphertexts_diff_mask(c,cnew);\n'
+                  '  mask = (int)pqc_ct_barrier_u32((uint32_t)mask); /* libpqc-dyber: ct_barrier.h */\n',
+                  'kem.c: Decap mask')
+        s = patch(s,
+                  '  for (;;) {\n'
+                  '    Small_random(g);\n'
+                  '    if (R3_recip(ginv,g) == 0) break;\n'
+                  '  }\n',
+                  '  for (;;) {\n'
+                  '    int invertible; /* libpqc-dyber: see below */\n'
+                  '    Small_random(g);\n'
+                  '    /* libpqc-dyber (ctgrind): KeyGen draws g until it is\n'
+                  '     * invertible mod 3, and a rejected g is discarded. Whether\n'
+                  '     * an attempt succeeds says nothing about the g that is\n'
+                  '     * kept, only how many were drawn before it, so the\n'
+                  '     * outcome is marked public. */\n'
+                  '    invertible = R3_recip(ginv,g) == 0;\n'
+                  '    PQC_CT_DECLASSIFY(&invertible, sizeof invertible);\n'
+                  '    if (invertible) break;\n'
+                  '  }\n',
+                  'kem.c: KeyGen rejection loop')
     elif name == 'Encode.c':
         # len <= p at the top call (kem.c) and halves on each recursion.
         s = patch(s,

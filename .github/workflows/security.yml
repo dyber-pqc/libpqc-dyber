@@ -93,7 +93,7 @@ jobs:
           ASAN_OPTIONS: "detect_leaks=1:detect_stack_use_after_return=1:check_initialization_order=1"
         # The suites are independent; run them in parallel. Serially, the
         # Debug sanitizer build needs more than an hour (test_sig and
-        # test_kat_slhdsa take about 17 minutes each).
+        # test_kat_slhdsa, now four shards, took about 17 minutes each).
         run: ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout ${{ env.CTEST_TIMEOUT }}
 
   ubsan-full:
@@ -126,7 +126,7 @@ jobs:
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
         # The suites are independent; run them in parallel. Serially, the
         # Debug sanitizer build needs more than an hour (test_sig and
-        # test_kat_slhdsa take about 17 minutes each).
+        # test_kat_slhdsa, now four shards, took about 17 minutes each).
         run: ctest --test-dir build --output-on-failure --parallel "$(nproc)" --timeout ${{ env.CTEST_TIMEOUT }}
 
   msan-full:
@@ -178,7 +178,7 @@ jobs:
         #                         limit under MSan. Also runs in ci.yml's
         #                         KAT job.
         #   test_kat_ntru*, test_kat_cross, test_kat_uov_*, test_kat_snova,
-        #   test_kat_mceliece_*, test_kat_mayo
+        #   test_kat_mceliece_*, test_kat_mayo, test_kat_frodo_*
         #                       - the KATs of the vendored reference
         #                         implementations regenerate 100-vector
         #                         response files; at MSan's slowdown they
@@ -198,7 +198,7 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure --parallel "$(nproc)" \
             --timeout ${{ env.CTEST_TIMEOUT }} \
-            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova|test_kat_mceliece|test_kat_mayo" \
+            --exclude-regex "test_sig|test_security_audit|test_kat_fndsa|test_kat_slhdsa|test_kat_bike|test_kat_stateful_hbs|test_kat_ntru|test_kat_cross|test_kat_uov|test_kat_snova|test_kat_mceliece|test_kat_mayo|test_kat_frodo" \
             --label-exclude interop
 
   # ============================================================

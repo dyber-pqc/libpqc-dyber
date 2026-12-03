@@ -6,8 +6,10 @@
  * (up to 1.7 MB) on the heap instead of the stack and without VLAs,
  * an RNG failure is returned instead of ignored, controlbits.c and
  * int32_sort.h shift and subtract in uint32_t where int32_t would
- * overflow, and SHAKE256, the RNG and crypto_declassify come from the
- * library. See ../../README.md.
+ * overflow, gf.c, pk_gen.c and controlbits.c pass masks and bits
+ * through a value barrier so that clang keeps them branch-free, and
+ * SHAKE256, the RNG and crypto_declassify come from the library.
+ * See ../../README.md.
  */
 /*
   This file is for public-key generation
@@ -26,6 +28,7 @@
 #include "root.h"
 #include "util.h"
 #include "crypto_declassify.h"
+#include "core/common/ct_barrier.h" /* libpqc-dyber */
 #include "crypto_uint64.h"
 
 static crypto_uint64 uint64_is_equal_declassify(uint64_t t,uint64_t u)
@@ -131,6 +134,7 @@ int pk_gen(unsigned char * pk, unsigned char * sk, uint32_t * perm, int16_t * pi
 			mask >>= j;
 			mask &= 1;
 			mask = -mask;
+			mask = (unsigned char) pqc_ct_barrier_u32(mask); /* libpqc-dyber: barrier */
 
 			for (c = 0; c < SYS_N/8; c++)
 				mat[ row ][ c ] ^= mat[ k ][ c ] & mask;
@@ -148,6 +152,7 @@ int pk_gen(unsigned char * pk, unsigned char * sk, uint32_t * perm, int16_t * pi
 				mask = mat[ k ][ i ] >> j;
 				mask &= 1;
 				mask = -mask;
+				mask = (unsigned char) pqc_ct_barrier_u32(mask); /* libpqc-dyber: barrier */
 
 				for (c = 0; c < SYS_N/8; c++)
 					mat[ k ][ c ] ^= mat[ row ][ c ] & mask;

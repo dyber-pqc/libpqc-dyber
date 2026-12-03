@@ -36,7 +36,18 @@ pqc_kem_free(kem);
 
 ML-KEM's security relies on the hardness of the Module Learning with Errors (MLWE) problem. It provides IND-CCA2 security through a Fujisaki-Okamoto transform applied to an IND-CPA scheme.
 
+## Implementation
+
+Since 0.4.0 the implementation is [mlkem-native](https://github.com/pq-code-package/mlkem-native)
+v2.1.0, vendored unmodified in `src/core/kem/mlkem/mlkem-native/` (portable
+C only). Its C code is proved memory-safe and free of integer overflow with
+CBMC; FIPS 202 and the RNG are the library's own. It is checked against
+the NIST ACVP vectors and, for constant time, with ctgrind. See
+[`src/core/kem/mlkem/README.md`](../../src/core/kem/mlkem/README.md) for
+the provenance, what the proofs cover and what they do not.
+
 ## References
 
 - [NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)
 - [CRYSTALS-Kyber specification](https://pq-crystals.org/kyber/)
+- [mlkem-native](https://github.com/pq-code-package/mlkem-native)

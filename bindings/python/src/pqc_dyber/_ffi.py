@@ -94,6 +94,9 @@ def _load_library() -> ctypes.CDLL:
     path = _find_library()
     lib = ctypes.CDLL(path)
     _declare_functions(lib)
+    status = lib.pqc_init()
+    if status != 0:
+        raise OSError(f"pqc_init() failed with status {status}")
     return lib
 
 

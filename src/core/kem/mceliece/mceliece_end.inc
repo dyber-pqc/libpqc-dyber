@@ -74,4 +74,5 @@ const pqc_kem_vtable_t CRYPTO_NAMESPACE(vtable) = {
     .keygen             = mceliece_level_keygen,
     .encaps             = mceliece_level_encaps,
     .decaps             = mceliece_level_decaps,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(MCELIECE_STACK_KIB),
 };

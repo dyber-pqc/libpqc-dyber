@@ -5,7 +5,9 @@
  * Changes for libpqc-dyber: SHAKE and the RNG come from the library
  * (sha3.h, randombytes.h); CROSS.c keeps the per-round arrays on the
  * heap, reports RNG and allocation failures, and does not assert on
- * signature contents; fixed-size arrays replace the VLAs. The
+ * signature contents; fixed-size arrays replace the VLAs;
+ * PQC_CT_DECLASSIFY marks public values for ctgrind, and
+ * RESTR_TO_VAL keeps its shift count behind a value barrier. The
  * algorithm and its output are unchanged. See ../README.md.
  */
 /**

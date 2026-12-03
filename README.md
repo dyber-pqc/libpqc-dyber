@@ -873,24 +873,22 @@ Valgrind with every random byte marked secret, and reports any branch or
 memory address derived from one (the "ctgrind" technique). CI blocks on
 this for the algorithms in [`tests/ct/ct_gate.txt`](tests/ct/ct_gate.txt):
 
-- ML-KEM, ML-DSA and SLH-DSA (all parameter sets)
-- the four hybrid schemes, including X25519, Ed25519 and P-256
-- BIKE, HQC, FrodoKEM and MAYO
-- LMS-SHA256-H10 and XMSS-SHA2-10-256 (the larger LMS and XMSS sets
-  share the signing code but take too long under Valgrind for every
-  commit)
+- every shipped algorithm: ML-KEM, ML-DSA, SLH-DSA and SPHINCS+, HQC,
+  BIKE, FrodoKEM, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA,
+  MAYO, UOV, CROSS, LMS-SHA256-H10, XMSS-SHA2-10-256 and every hybrid
+  (the larger LMS and XMSS sets share the signing code but take too long
+  under Valgrind for every commit)
 
-Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA, UOV and CROSS
-reproduce their official known-answer tests but are not yet in the gate.
-Some of what ctgrind reports for them is defined by the algorithms:
-rejection loops that retry key generation (Streamlined NTRU Prime retries
-until a random g is invertible mod 3; Falcon retries f and g) or signing,
-which reveal only how many candidates were discarded. Each needs those
-sites annotated, and anything else fixed, before it can join the gate.
-FN-DSA had one real leak, a compiler-introduced branch in `fpr_floor()`
-on the Gaussian sampler's secret centre, which is now fixed (see
-[`src/core/sig/fndsa/README.md`](src/core/sig/fndsa/README.md)). SNOVA's
-reference code is not constant time, and SNOVA is experimental.
+The gate runs under both gcc -O2 and clang -O2, and on ARM64 (advisory
+until it has a clean CI run). Running clang found compiler-introduced
+branches on secret data that gcc never produced, in BIKE, HQC and NTRU
+Prime decapsulation and in McEliece, FN-DSA and UOV key generation; they
+are fixed with value barriers (`src/core/common/ct_barrier.h`). Values
+that the algorithms make public by specification, such as how many
+candidates a rejection loop discarded, are declassified with a comment
+saying why; `tests/ct/README.md` lists every one. SNOVA's reference code
+is not constant time, and SNOVA is experimental. A weekly statistical
+timing test (dudect-style) complements the gate.
 
 A clean ctgrind run covers the code paths it exercised, in the build it
 ran (gcc -O2, x86-64). It does not see variable-time CPU instructions,
@@ -1150,10 +1148,13 @@ CI checks:
 - ML-KEM (FIPS 203), ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) against
   NIST's ACVP test vectors, and ML-DSA and SLH-DSA against OpenSSL 3.5 in
   both directions;
-- HQC, BIKE, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA
+- HQC, BIKE, FrodoKEM, Classic McEliece, NTRU, Streamlined NTRU Prime, FN-DSA
   (Falcon round 3), MAYO, UOV, CROSS and SNOVA (two of its three sets)
   against every vector of their official known-answer files;
-- LMS against RFC 8554 and XMSS against an RFC 8391 vector;
+- LMS against RFC 8554 (key generation and signatures) and XMSS against
+  an RFC 8391 vector;
+- the standard hybrids against their RFCs' and draft's published vectors,
+  and ML-KEM against OpenSSL 3.5, Go and liboqs (keys exchanged as DER);
 - the hash layer and the classical hybrid primitives against published
   vectors, including Project Wycheproof.
 
@@ -1162,8 +1163,7 @@ Constant-time execution is checked for the algorithms in the ctgrind gate
 certificate: the library has not been through formal validation; see
 [docs/assurance/](docs/assurance/) for the plan.
 
-FrodoKEM is not yet checked against its known-answer files, and SNOVA is
-experimental; see "Known issues" in CHANGELOG.md.
+SNOVA is experimental; see "Known issues" in CHANGELOG.md.
 
 ### How do I report a security vulnerability?
 

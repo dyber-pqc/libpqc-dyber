@@ -7,10 +7,12 @@ Authors@R: c(
 Description: R bindings for the libpqc-dyber post-quantum cryptography library,
     providing access to ML-KEM, ML-DSA, and other post-quantum algorithms
     standardized by NIST.
-License: Apache License (>= 2) | MIT + file LICENSE
+License: Apache License 2.0 | MIT + file LICENSE
 URL: https://github.com/dyber-pqc/libpqc-dyber
 BugReports: https://github.com/dyber-pqc/libpqc-dyber/issues
 Encoding: UTF-8
 NeedsCompilation: yes
-SystemRequirements: libpqc-dyber (>= 1.0.0)
+SystemRequirements: libpqc-dyber (>= 0.3.2)
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
 RoxygenNote: 7.3.0

@@ -2,12 +2,13 @@
 % Copyright (c) 2024-2026 Dyber, Inc.
 % SPDX-License-Identifier: Apache-2.0 OR MIT
 %
-% Signature class.
+% Signature class. Works in MATLAB and GNU Octave; needs the pqc_mex MEX
+% file (see mex/build_mex.m) on the path.
 
 classdef sig < handle
     properties (SetAccess = private)
-        Algorithm  char
-        Handle     uint64
+        Algorithm = ''
+        Handle = uint64(0)
     end
 
     properties (Dependent)
@@ -22,9 +23,8 @@ classdef sig < handle
         function obj = sig(algorithm)
             %SIG Create a Signature context for the specified algorithm.
             %   s = pqc.sig('ML-DSA-65')
-            arguments
-                algorithm char
-            end
+            %   Raises pqc:unsupported if the algorithm is not available.
+            algorithm = pqc.algorithm_name(algorithm);
             obj.Algorithm = algorithm;
             obj.Handle = pqc_mex('sig_new', algorithm);
             if obj.Handle == 0
@@ -35,7 +35,7 @@ classdef sig < handle
         function delete(obj)
             if obj.Handle ~= 0
                 pqc_mex('sig_free', obj.Handle);
-                obj.Handle = 0;
+                obj.Handle = uint64(0);
             end
         end
 
@@ -66,26 +66,26 @@ classdef sig < handle
         end
 
         function signature = sign(obj, message, sk)
-            %SIGN Sign a message.
+            %SIGN Sign a message (uint8 or char) with a stateless scheme.
             %   signature = s.sign(message, sk)
-            arguments
-                obj
-                message uint8
-                sk uint8
-            end
-            signature = pqc_mex('sig_sign', obj.Handle, message, sk);
+            %   Stateful schemes (LMS, XMSS) must use sign_stateful.
+            signature = pqc_mex('sig_sign', obj.Handle, pqc.to_bytes(message), sk);
+        end
+
+        function [signature, sk] = sign_stateful(obj, message, sk)
+            %SIGN_STATEFUL Sign with a stateful scheme (LMS, XMSS).
+            %   [signature, sk] = s.sign_stateful(message, sk)
+            %   Returns the advanced secret key. Store it and discard the old
+            %   one: signing again with an old key reuses a one-time key.
+            [signature, sk] = pqc_mex('sig_sign_stateful', obj.Handle, ...
+                                      pqc.to_bytes(message), sk);
         end
 
         function valid = verify(obj, message, signature, pk)
-            %VERIFY Verify a signature.
+            %VERIFY Verify a signature; returns a logical.
             %   valid = s.verify(message, signature, pk)
-            arguments
-                obj
-                message uint8
-                signature uint8
-                pk uint8
-            end
-            valid = pqc_mex('sig_verify', obj.Handle, message, signature, pk);
+            valid = pqc_mex('sig_verify', obj.Handle, pqc.to_bytes(message), ...
+                            signature, pk);
         end
     end
 end

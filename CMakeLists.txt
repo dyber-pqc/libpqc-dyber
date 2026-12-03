@@ -77,10 +77,17 @@ set(PQC_CORE_SOURCES
     src/core/common/platform.c
     src/core/common/error.c
     src/core/common/experimental.c
+    src/core/common/algorithm_info.c
     src/core/common/hash/sha2.c
     src/core/common/hash/sha3.c
     src/core/common/hash/keccak.c
     src/dispatch/dispatch.c
+)
+
+# Key encodings: SubjectPublicKeyInfo / PKCS#8 (include/pqc/encoding.h)
+list(APPEND PQC_CORE_SOURCES
+    src/core/encoding/der.c
+    src/core/encoding/key_encoding.c
 )
 
 # KEM sources
@@ -88,13 +95,7 @@ set(PQC_KEM_SOURCES src/core/kem/kem.c)
 if(PQC_ENABLE_KEM_MLKEM)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/mlkem/mlkem.c
-        src/core/kem/mlkem/ntt.c
-        src/core/kem/mlkem/poly.c
-        src/core/kem/mlkem/polyvec.c
-        src/core/kem/mlkem/indcpa.c
-        src/core/kem/mlkem/cbd.c
-        src/core/kem/mlkem/reduce.c
-        src/core/kem/mlkem/verify.c
+        src/core/kem/mlkem/mlkem_native_build.c
     )
 endif()
 if(PQC_ENABLE_KEM_HQC)
@@ -126,9 +127,12 @@ endif()
 if(PQC_ENABLE_KEM_FRODO)
     list(APPEND PQC_KEM_SOURCES
         src/core/kem/frodo/frodo.c
-        src/core/kem/frodo/matrix.c
-        src/core/kem/frodo/noise.c
-        src/core/kem/frodo/pack.c
+        src/core/kem/frodo/frodo640aes.c
+        src/core/kem/frodo/frodo640shake.c
+        src/core/kem/frodo/frodo976aes.c
+        src/core/kem/frodo/frodo976shake.c
+        src/core/kem/frodo/frodo1344aes.c
+        src/core/kem/frodo/frodo1344shake.c
     )
 endif()
 if(PQC_ENABLE_KEM_NTRU)
@@ -152,17 +156,14 @@ if(PQC_ENABLE_KEM_NTRUPRIME)
 endif()
 
 # Signature sources
-set(PQC_SIG_SOURCES src/core/sig/sig.c)
+set(PQC_SIG_SOURCES src/core/sig/sig.c src/core/sig/sig_prehash.c)
+# Reserve-then-sign context for LMS and XMSS (pqc_sig_stateful_*). Always
+# built, so the API exists in every configuration.
+list(APPEND PQC_SIG_SOURCES src/core/sig/sig_stateful.c)
 if(PQC_ENABLE_SIG_MLDSA)
     list(APPEND PQC_SIG_SOURCES
         src/core/sig/mldsa/mldsa.c
-        src/core/sig/mldsa/ntt.c
-        src/core/sig/mldsa/poly.c
-        src/core/sig/mldsa/polyvec.c
-        src/core/sig/mldsa/packing.c
-        src/core/sig/mldsa/rounding.c
-        src/core/sig/mldsa/expand.c
-        src/core/sig/mldsa/hint.c
+        src/core/sig/mldsa/mldsa_native_build.c
     )
 endif()
 if(PQC_ENABLE_SIG_SLHDSA)
@@ -258,6 +259,9 @@ if(PQC_ENABLE_HYBRID)
         src/core/hybrid/ecdsa_p256.c
         src/core/hybrid/field25519.c
         src/core/hybrid/field_p256.c
+        src/core/hybrid/tls_hybrid_kem.c
+        src/core/hybrid/xwing.c
+        src/core/hybrid/composite_sig.c
     )
 endif()
 
@@ -295,7 +299,8 @@ set(PQC_INCLUDE_DIRS
 # Static library
 if(PQC_BUILD_STATIC)
     add_library(pqc_static STATIC ${PQC_ALL_SOURCES})
-    target_include_directories(pqc_static PUBLIC ${PQC_INCLUDE_DIRS})
+    target_include_directories(pqc_static PUBLIC
+        "$<BUILD_INTERFACE:${PQC_INCLUDE_DIRS}>" "$<INSTALL_INTERFACE:include>")
     if(MSVC AND PQC_BUILD_SHARED)
         # On MSVC, shared lib also produces pqc.lib (import lib),
         # so name the static lib differently to avoid collision.
@@ -335,7 +340,8 @@ endif()
 # Shared library
 if(PQC_BUILD_SHARED)
     add_library(pqc_shared SHARED ${PQC_ALL_SOURCES})
-    target_include_directories(pqc_shared PUBLIC ${PQC_INCLUDE_DIRS})
+    target_include_directories(pqc_shared PUBLIC
+        "$<BUILD_INTERFACE:${PQC_INCLUDE_DIRS}>" "$<INSTALL_INTERFACE:include>")
     set_target_properties(pqc_shared PROPERTIES
         OUTPUT_NAME pqc
         VERSION ${PROJECT_VERSION}
@@ -345,6 +351,11 @@ if(PQC_BUILD_SHARED)
     if(WIN32)
         target_compile_definitions(pqc_shared PRIVATE PQC_DLL_EXPORT)
     endif()
+    # Export only the public API. Everything is compiled hidden and the
+    # PQC_API functions opt back in (include/pqc/export.h marks them
+    # visibility("default")); on Windows PQC_DLL_EXPORT does the same with
+    # __declspec(dllexport). tests/check_exports.cmake checks the result.
+    set_target_properties(pqc_shared PROPERTIES C_VISIBILITY_PRESET hidden)
 endif()
 
 # Platform-specific libraries
@@ -386,17 +397,25 @@ endif()
 # CLI tool
 if(PQC_BUILD_CLI)
     add_executable(pqc-cli bindings/shell/pqc_cli.c)
-    target_link_libraries(pqc-cli PRIVATE pqc_static)
+    # Distribution packages link the tool against the shared library.
+    option(PQC_CLI_LINK_SHARED "Link pqc-cli against the shared library" OFF)
+    if(PQC_CLI_LINK_SHARED AND PQC_BUILD_SHARED)
+        target_link_libraries(pqc-cli PRIVATE pqc_shared)
+    else()
+        target_link_libraries(pqc-cli PRIVATE pqc_static)
+    endif()
     target_include_directories(pqc-cli PRIVATE ${PQC_INCLUDE_DIRS})
 endif()
 
 # Install
 include(GNUInstallDirs)
 if(PQC_BUILD_STATIC)
-    install(TARGETS pqc_static ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(TARGETS pqc_static EXPORT libpqc-dyberTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()
 if(PQC_BUILD_SHARED)
-    install(TARGETS pqc_shared
+    install(TARGETS pqc_shared EXPORT libpqc-dyberTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     )
@@ -407,6 +426,68 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/include/pqc/pqc_config.h"
 )
 if(PQC_BUILD_CLI)
     install(TARGETS pqc-cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+# Package files for consumers:
+#   CMake:      find_package(libpqc-dyber CONFIG) -> libpqc-dyber::pqc
+#               (the shared library if built, else the static one) and
+#               libpqc-dyber::pqc_static
+#   pkg-config: libpqc (-lpqc)
+# See packaging/README.md.
+include(CMakePackageConfigHelpers)
+set(PQC_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/libpqc-dyber"
+    CACHE STRING "Where to install the CMake package files")
+if(PQC_BUILD_SHARED)
+    set_target_properties(pqc_shared PROPERTIES EXPORT_NAME pqc)
+    # Consumers of the DLL import its symbols (include/pqc/export.h).
+    target_compile_definitions(pqc_shared INTERFACE PQC_SHARED)
+endif()
+if(PQC_BUILD_STATIC)
+    set_target_properties(pqc_static PROPERTIES EXPORT_NAME pqc_static)
+endif()
+if(PQC_BUILD_SHARED OR PQC_BUILD_STATIC)
+    install(EXPORT libpqc-dyberTargets
+        NAMESPACE libpqc-dyber::
+        DESTINATION "${PQC_INSTALL_CMAKEDIR}")
+    configure_package_config_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/libpqc-dyberConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfig.cmake"
+        INSTALL_DESTINATION "${PQC_INSTALL_CMAKEDIR}")
+    # 0.x releases may change the API between minor versions.
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfigVersion.cmake"
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMinorVersion)
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/libpqc-dyberConfigVersion.cmake"
+        DESTINATION "${PQC_INSTALL_CMAKEDIR}")
+
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+        set(PQC_PC_LIBDIR "${CMAKE_INSTALL_LIBDIR}")
+    else()
+        set(PQC_PC_LIBDIR "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
+    endif()
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+        set(PQC_PC_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
+    else()
+        set(PQC_PC_INCLUDEDIR "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
+    if(WIN32)
+        set(PQC_PC_LIBS_PRIVATE "-lbcrypt")
+    else()
+        set(PQC_PC_LIBS_PRIVATE "-lm -pthread")
+    endif()
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/libpqc.pc.in"
+                   "${CMAKE_CURRENT_BINARY_DIR}/libpqc.pc" @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libpqc.pc"
+            DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+endif()
+
+# OpenSSL 3 provider (integrations/openssl); needs OpenSSL 3.0+ headers.
+option(PQC_BUILD_OPENSSL_PROVIDER "Build the OpenSSL 3 provider module" OFF)
+if(PQC_BUILD_OPENSSL_PROVIDER)
+    add_subdirectory(integrations/openssl)
 endif()
 
 # Summary

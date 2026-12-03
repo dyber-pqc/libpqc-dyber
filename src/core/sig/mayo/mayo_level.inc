@@ -50,7 +50,7 @@ static pqc_status_t mayo_level_sign(uint8_t *sig, size_t *siglen,
 {
     if (mayo_sign_signature(NULL, sig, siglen, msg, msglen, sk) != MAYO_OK) {
         /* RNG or allocation failure, or no solution in 256 attempts. */
-        memset(sig, 0, SIG_BYTES_MAX);
+        pqc_memzero(sig, SIG_BYTES_MAX);
         *siglen = 0;
         return PQC_ERROR;
     }
@@ -79,4 +79,5 @@ const pqc_sig_vtable_t MAYO_NS(vtable) = {
     .keygen             = mayo_level_keygen,
     .sign               = mayo_level_sign,
     .verify             = mayo_level_verify,
+    .stack_wipe_bytes   = PQC_STACK_WIPE_KIB(MAYO_STACK_KIB),
 };
